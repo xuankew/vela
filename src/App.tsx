@@ -21,6 +21,7 @@ import { registerBuiltinCommands } from './commands/builtins'
 import { attachKeybindingDispatch } from './commands/dispatch'
 import { detectPlatform } from './commands/keybinding'
 import { createCommandPalette } from './commands/palette'
+import { routeMenuEvent } from './commands/menuRoute'
 import { createCommandRegistry, type AppContext } from './commands/registry'
 import { createAutoSave } from './doc/autoSave'
 import { DiscardDialog } from './doc/DiscardDialog'
@@ -201,91 +202,6 @@ type EditorMenuAction =
   | 'tableRowDelete'
   | 'tableColumnRight'
   | 'tableColumnDelete'
-
-/**
- * 菜单事件路由：把 Rust 侧转发的菜单 ID 映射到前端的命令执行。
- *
- * 所有菜单项的快捷键已经在 builtins.ts 里注册过了，这里只是把菜单点击
- * 翻译成对应的命令调用，保持单一入口。
- */
-function routeMenuEvent(
-  id: string,
-  actions: {
-    newTab: () => void
-    openViaDialog: () => void
-    openFolder: () => void
-    openRecentProject: () => void
-    closeFolder: () => void
-    save: (ctx: AppContext) => void
-    saveAs: (ctx: AppContext) => void
-    /** M7-15：菜单里那条「导出 PDF…」。动作与快捷键同一条命令（`registry.execute`） */
-    exportPdf: () => void
-    findInEditor: (ctx: AppContext) => void
-    findInFiles: () => void
-    replaceInFiles: () => void
-    formatJson: (ctx: AppContext) => void
-    minifyJson: (ctx: AppContext) => void
-    alignTable: () => void
-    wordCount: () => void
-    toggleSidebar: () => void
-    togglePreview: () => void
-    toggleOutline: () => void
-    toggleJsonPreview: () => void
-    zoomIn: () => void
-    zoomOut: () => void
-    resetZoom: () => void
-    toggleLineWrap: () => void
-    toggleMinimap: () => void
-    openCommandPalette: () => void
-    showSettings: () => void
-    toggleMdToolbar: () => void
-    splitRight: () => void
-    splitDown: () => void
-    mergePanes: () => void
-    focusNextPane: () => void
-    focusPrevPane: () => void
-    closePane: () => void
-  },
-  ctx: AppContext,
-): void {
-  // File
-  if (id === 'file.new') actions.newTab()
-  else if (id === 'file.open') actions.openViaDialog()
-  else if (id === 'file.open_folder') actions.openFolder()
-  else if (id === 'file.recent') actions.openRecentProject()
-  else if (id === 'file.save') actions.save(ctx)
-  else if (id === 'file.save_as') actions.saveAs(ctx)
-  else if (id === 'file.export_pdf') actions.exportPdf()
-  else if (id === 'file.close_folder') actions.closeFolder()
-  // Edit
-  else if (id === 'edit.find') actions.findInEditor(ctx)
-  else if (id === 'edit.find_in_files') actions.findInFiles()
-  else if (id === 'edit.replace_in_files') actions.replaceInFiles()
-  else if (id === 'edit.format_json') actions.formatJson(ctx)
-  else if (id === 'edit.minify_json') actions.minifyJson(ctx)
-  else if (id === 'edit.align_table') actions.alignTable()
-  else if (id === 'edit.word_count') actions.wordCount()
-  // View
-  else if (id === 'view.toggle_sidebar') actions.toggleSidebar()
-  else if (id === 'view.toggle_preview') actions.togglePreview()
-  else if (id === 'view.toggle_outline') actions.toggleOutline()
-  else if (id === 'view.toggle_json_preview') actions.toggleJsonPreview()
-  else if (id === 'view.zoom_in') actions.zoomIn()
-  else if (id === 'view.zoom_out') actions.zoomOut()
-  else if (id === 'view.reset_zoom') actions.resetZoom()
-  else if (id === 'view.toggle_line_wrap') actions.toggleLineWrap()
-  else if (id === 'view.toggle_minimap') actions.toggleMinimap()
-  else if (id === 'view.command_palette') actions.openCommandPalette()
-  else if (id === 'view.toggle_md_toolbar') actions.toggleMdToolbar()
-  else if (id === 'view.settings') actions.showSettings()
-  // Window
-  else if (id === 'window.split_right') actions.splitRight()
-  else if (id === 'window.split_down') actions.splitDown()
-  else if (id === 'window.merge_panes') actions.mergePanes()
-  else if (id === 'window.focus_next') actions.focusNextPane()
-  else if (id === 'window.focus_prev') actions.focusPrevPane()
-  else if (id === 'window.close_pane') actions.closePane()
-}
 
 export default function App() {
   let disposeCommands: (() => void) | undefined
