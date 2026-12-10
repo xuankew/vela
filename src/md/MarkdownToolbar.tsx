@@ -11,8 +11,23 @@
  * 改了没反应（或者更糟，改错了地方）比按不动更难查。
  */
 
+import type { JSX } from 'solid-js'
 import type { EditorController } from '../editor/controller'
 import type { PreviewMode } from './previewMode'
+import {
+  IcoBold,
+  IcoBullet,
+  IcoEye,
+  IcoImage,
+  IcoItalic,
+  IcoLink,
+  IcoPen,
+  IcoQuote,
+  IcoRule,
+  IcoStrike,
+  IcoTable,
+  IcoTask,
+} from './toolbarIcons'
 
 export interface MarkdownToolbarProps {
   /** 当前编辑器实例 */
@@ -27,11 +42,12 @@ export interface MarkdownToolbarProps {
   onPreviewMode: (mode: PreviewMode) => void
 }
 
-/** 工具栏按钮定义 */
+/** 工具栏按钮定义。group 相同的按钮挨在一起，组与组之间画一条细分隔线 */
 interface ToolbarButton {
   id: string
   title: string
-  icon: string
+  icon: string | JSX.Element
+  group: number
   shortcut?: string
   action: (editor: EditorController) => void
 }
@@ -81,80 +97,105 @@ function insertLinePrefix(editor: EditorController, prefix: string): void {
   view.focus()
 }
 
-/** 所有工具栏按钮 */
+/** 所有工具栏按钮。图标是内联 SVG（见 toolbarIcons.tsx），只有行内代码与代码块
+    保留文字写法——`</>` 与 ``` 围栏本身就是 Markdown 的记号，读起来比图形更准 */
 const BUTTONS: ToolbarButton[] = [
   {
     id: 'bold',
     title: '粗体 (Ctrl+B)',
-    icon: '𝐁',
+    icon: <IcoBold />,
+    group: 1,
     shortcut: 'Mod+B',
     action: (ed) => insertAround(ed, '**', '**', '粗体文本'),
   },
   {
     id: 'italic',
     title: '斜体 (Ctrl+I)',
-    icon: '𝐼',
+    icon: <IcoItalic />,
+    group: 1,
     shortcut: 'Mod+I',
     action: (ed) => insertAround(ed, '*', '*', '斜体文本'),
   },
   {
     id: 'strikethrough',
     title: '删除线',
-    icon: 'S̶',
+    icon: <IcoStrike />,
+    group: 1,
     action: (ed) => insertAround(ed, '~~', '~~', '删除文本'),
   },
   {
     id: 'heading1',
     title: '一级标题',
-    icon: 'H1',
+    icon: (
+      <span class="md-ico-h">
+        H<span class="md-ico-hn">1</span>
+      </span>
+    ),
+    group: 2,
     action: (ed) => insertLinePrefix(ed, '# '),
   },
   {
     id: 'heading2',
     title: '二级标题',
-    icon: 'H2',
+    icon: (
+      <span class="md-ico-h">
+        H<span class="md-ico-hn">2</span>
+      </span>
+    ),
+    group: 2,
     action: (ed) => insertLinePrefix(ed, '## '),
   },
   {
     id: 'heading3',
     title: '三级标题',
-    icon: 'H3',
+    icon: (
+      <span class="md-ico-h">
+        H<span class="md-ico-hn">3</span>
+      </span>
+    ),
+    group: 2,
     action: (ed) => insertLinePrefix(ed, '### '),
   },
   {
     id: 'bullet-list',
     title: '无序列表',
-    icon: '•',
+    icon: <IcoBullet />,
+    group: 3,
     action: (ed) => insertLinePrefix(ed, '- '),
   },
   {
     id: 'numbered-list',
     title: '有序列表',
-    icon: '1.',
+    icon: <span class="md-ico-n">1.</span>,
+    group: 3,
     action: (ed) => insertLinePrefix(ed, '1. '),
   },
   {
     id: 'task-list',
     title: '任务列表',
-    icon: '☐',
+    icon: <IcoTask />,
+    group: 3,
     action: (ed) => insertLinePrefix(ed, '- [ ] '),
   },
   {
     id: 'quote',
     title: '引用',
-    icon: '❝',
+    icon: <IcoQuote />,
+    group: 3,
     action: (ed) => insertLinePrefix(ed, '> '),
   },
   {
     id: 'code-inline',
     title: '行内代码（`代码`）',
-    icon: '</>',
+    icon: <span class="md-ico-code">{'</>'}</span>,
+    group: 4,
     action: (ed) => insertAround(ed, '`', '`', '代码'),
   },
   {
     id: 'code-block',
     title: '代码块（``` 围栏，可多行）',
-    icon: '```',
+    icon: <span class="md-ico-code">{'```'}</span>,
+    group: 4,
     action: (ed) => {
       const view = ed.view
       if (!view) return
@@ -172,7 +213,8 @@ const BUTTONS: ToolbarButton[] = [
   {
     id: 'link',
     title: '链接',
-    icon: '🔗',
+    icon: <IcoLink />,
+    group: 5,
     action: (ed) => {
       const view = ed.view
       if (!view) return
@@ -192,7 +234,8 @@ const BUTTONS: ToolbarButton[] = [
   {
     id: 'image',
     title: '图片',
-    icon: '🖼',
+    icon: <IcoImage />,
+    group: 5,
     action: (ed) => {
       insertAround(ed, '![alt](', ')', '图片地址')
     },
@@ -200,7 +243,8 @@ const BUTTONS: ToolbarButton[] = [
   {
     id: 'table',
     title: '表格',
-    icon: '⊞',
+    icon: <IcoTable />,
+    group: 6,
     action: (ed) => {
       const table = `| 列1 | 列2 | 列3 |
 | --- | --- | --- |
@@ -219,7 +263,8 @@ const BUTTONS: ToolbarButton[] = [
   {
     id: 'horizontal-rule',
     title: '分隔线',
-    icon: '—',
+    icon: <IcoRule />,
+    group: 6,
     action: (ed) => {
       const view = ed.view
       if (!view) return
@@ -255,23 +300,27 @@ export function MarkdownToolbar(props: MarkdownToolbarProps) {
         </button>
       </div>
       <div class="md-toolbar-buttons">
-        {BUTTONS.map((btn) => (
-          <button
-            class="md-toolbar-btn"
-            title={previewOnly() ? '预览模式下不能编辑，先切回「编辑」' : btn.title}
-            aria-label={btn.title}
-            disabled={previewOnly()}
-            onClick={() => {
-              const ed = props.editor()
-              if (ed) btn.action(ed)
-            }}
-          >
-            {btn.icon}
-          </button>
+        {BUTTONS.map((btn, i) => (
+          <>
+            {i > 0 && BUTTONS[i - 1]!.group !== btn.group && <span class="md-toolbar-sep" aria-hidden="true" />}
+            <button
+              class="md-toolbar-btn"
+              title={previewOnly() ? '预览模式下不能编辑，先切回「编辑」' : btn.title}
+              aria-label={btn.title}
+              disabled={previewOnly()}
+              onClick={() => {
+                const ed = props.editor()
+                if (ed) btn.action(ed)
+              }}
+            >
+              {btn.icon}
+            </button>
+          </>
         ))}
       </div>
       {/* 放在最右：它是「换整个视图形态」，和左边那一排「往正文里插东西」不是一类动作，
-          离得远一点不容易误点。文案说的是**点下去会到哪儿**（与菜单项的时态一致） */}
+          离得远一点不容易误点。文案说的是**点下去会到哪儿**（与菜单项的时态一致）。
+          图标不参与 textContent：SVG 没有文本节点，「预览 / 编辑」两个字仍是按钮的全部文本 */}
       <button
         class="md-toolbar-btn md-toolbar-mode"
         title={modeTitle()}
@@ -280,6 +329,7 @@ export function MarkdownToolbar(props: MarkdownToolbarProps) {
         disabled={!props.previewAvailable()}
         onClick={() => props.onPreviewMode(previewOnly() ? 'side' : 'only')}
       >
+        {previewOnly() ? <IcoPen /> : <IcoEye />}
         {previewOnly() ? '编辑' : '预览'}
       </button>
     </div>

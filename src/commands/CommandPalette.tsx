@@ -39,12 +39,12 @@ export interface CommandPaletteProps {
 /**
  * 行高。**只**用来算「一页是多少行」。
  *
- * ⚠️ 它与 `styles.css` 里 `.palette-backdrop` 上那个 `--vela-palette-row-height: 20px`
+ * ⚠️ 它与 `styles.css` 里 `.palette-backdrop` 上那个 `--vela-palette-row-height: 26px`
  * 是同一个数的两份写法。QuickOpen 那边这个数是虚拟滚动窗口算术的输入，所以由组件注入
  * CSS 变量、只有一个真相；这里没有虚拟滚动，它漂了也只是 `PageDown` 多走或少走一行，
  * 于是留在 CSS 里当默认值、JS 侧只留这一个近似值
  */
-const ROW_HEIGHT = 20
+const ROW_HEIGHT = 26
 
 export function CommandPalette(props: CommandPaletteProps) {
   // 与 QuickOpen / ToolBox 同理：`palette` 是 `createCommandPalette()` 返回的普通对象，

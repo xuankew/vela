@@ -7,10 +7,10 @@
  * | --- | --- | --- |
  * | 文件树 | 24 | `project/tree.ts` 的 `ROW_HEIGHT` |
  * | 搜索结果 | 20 | `search/rows.ts` 的 `RESULT_ROW_HEIGHT`（一屏要装的东西更多） |
- * | `Cmd+P` 浮层 | 20 | `goto/QuickOpen.tsx` 的 `QUICK_OPEN_ROW_HEIGHT` |
+ * | `Cmd+P` 浮层 | 26 | `goto/QuickOpen.tsx` 的 `QUICK_OPEN_ROW_HEIGHT`（一次只盯一条候选） |
  * | 大纲 | 20 | `md/outline.ts` 的 `OUTLINE_ROW_HEIGHT` |
  *
- * 后三个都是 20 而**各自定了一份常量**：它们都是「一屏要装尽量多行」的那种列表，
+ * 搜索结果与大纲都是 20 而**各自定了一份常量**：它们都是「一屏要装尽量多行」的那种列表，
  * 但彼此没有关系——把大纲的行高调成 18 不该顺手把搜索结果也调了。
  *
  * 所以 `rowHeight` 是**必填**的：这个模块不该知道任何一个列表的行高，

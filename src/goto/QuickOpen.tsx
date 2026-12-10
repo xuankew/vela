@@ -183,8 +183,9 @@ export function QuickOpen(props: QuickOpenProps) {
                   /** 这一行在 `goto.rows()` 里的绝对下标：选中态与点击都要用它 */
                   const at = () => win().start + i()
                   // 行对象是不可变的，而 `<For>` 靠引用相等复用 DOM，所以这一次求值就够，
-                  // 不必做成响应式。indent 0 = 文件行，1–6 = 标题级别
-                  const pad = 10 + Math.max(0, row.indent - 1) * 12
+                  // 不必做成响应式。indent 0 = 文件行，1–6 = 标题级别。
+                  // 基数 16 与 `.palette-input` 的左内边距对齐：输入的字与候选的字在同一条竖线上
+                  const pad = 16 + Math.max(0, row.indent - 1) * 12
                   return (
                     <div
                       class="palette-row"

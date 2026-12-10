@@ -749,10 +749,10 @@ describe('isQuickOpenKey', () => {
 })
 
 describe('行高', () => {
-  it('浮层的行高是 20，样式表里只许引用 `--vela-palette-row-height`', () => {
-    // 与 `RESULT_ROW_HEIGHT` 同值而不是共用一个常量：两者相等是巧合，
-    // 共用会让「改一个列表的行高」顺手改掉另一个（见 store.ts 上那条注释）
-    expect(QUICK_OPEN_ROW_HEIGHT).toBe(20)
+  it('浮层的行高是 26，样式表里只许引用 `--vela-palette-row-height`', () => {
+    // 与 `RESULT_ROW_HEIGHT`（20）**不共用**一个常量：浮层一次只盯一条候选，
+    // 行给得松一点；搜索结果一屏要装更多行，给得紧。改一个不该顺手改掉另一个
+    expect(QUICK_OPEN_ROW_HEIGHT).toBe(26)
   })
 })
 

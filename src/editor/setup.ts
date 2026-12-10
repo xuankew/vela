@@ -81,7 +81,7 @@ const completionTheme = EditorView.theme({
       fontSize: 'var(--vela-font-size, 14px)',
     },
     '& > ul > li[aria-selected]': {
-      background: 'var(--vela-border)',
+      background: 'var(--vela-accent-soft)',
       color: 'var(--vela-fg)',
     },
     // 分组分隔线原本是 `1px solid silver`，在暗底上是一道亮边

@@ -44,11 +44,12 @@ import { parseGotoQuery } from './query'
 /**
  * 浮层的行高。
  *
- * 与 `search/rows.ts` 的 `RESULT_ROW_HEIGHT` 同值而不是共用一个常量：两者相等是巧合
- * （都是「一屏多装几行」与「一行读得清」之间的取舍），而**共用**会让改一个列表的行高
- * 顺手改掉另一个。行高的唯一真相是「每个列表自己那一个」，见 `src/ui/virtual.ts` 的表
+ * 26 而不是搜索结果那种 20：浮层一次只盯着一条候选，行给得松一点，
+ * 路径与标题才读得清（Raycast 口径）。与 `search/rows.ts` 的 `RESULT_ROW_HEIGHT`
+ * **不共用**一个常量——行高的唯一真相是「每个列表自己那一个」，
+ * 见 `src/ui/virtual.ts` 的表
  */
-export const QUICK_OPEN_ROW_HEIGHT = 20
+export const QUICK_OPEN_ROW_HEIGHT = 26
 
 /** 选中一行（或在 `:42` 那种没有列表的模式下按 Enter）要做的事 */
 export type Commit =

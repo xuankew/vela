@@ -1771,122 +1771,131 @@ export default function App() {
   })
 
   return (
-    <div class="app">
-      {/* Sublime 排布：侧边栏是 `.app` 的**左列**（`.sidebar-col`，grid 上跨 1~4 行通顶到底），
+    <>
+      {/* Overlay 标题栏（tauri.conf.json `titleBarStyle: Overlay` + `hiddenTitle`）去掉原生
+          标题栏材质，webview 通顶自绘，原生红绿黄浮在左上角。顶上这 28px 是一条**实心**
+          拖动带（`.titlebar-drag`，背景 --vela-bg 与编辑器同色）——Transparent 会残留系统
+          浅色材质，必须 Overlay + 实心带才整窗连成一块。它靠 `data-tauri-drag-region` 拖窗口，
+          需要 `core:window:allow-start-dragging` 权限（core:default 不含）。
+          ⚠️ 它必须是 `.app` 的**兄弟**而非孩子：`.app` 的 grid 子元素被测试钉死成固定几个，
+          多一个就红；固定定位脱离文档流，也不占那套行数固定的 grid */}
+      <div class="titlebar-drag" data-tauri-drag-region />
+      <div class="app">
+        {/* Sublime 排布：侧边栏是 `.app` 的**左列**（`.sidebar-col`，grid 上跨 1~4 行通顶到底），
           标签条 / 工具栏 / 提示条 / 正文区都在右列。于是侧栏打开时标签条让到侧栏右边、
           只盖在编辑器上方；侧栏收起时左列没有 grid item、`auto` 塌成 0，标签条回到整窗通栏。
           把手是 `.sidebar-col` 的 flex 子项，必须紧跟侧边栏：它画的就是左列与右列之间那条线 */}
-      <Show when={sidebarVisible()}>
-        <div class="sidebar-col">
-          <Sidebar
-            tree={tree}
-            onNotice={setTreeNotice}
-            width={sidebarWidth()}
-            sync={wereadSync}
-            wereadDir={settings.wereadLocalDir()}
-            githubSync={githubSync}
-            githubDir={settings.syncLocalDir()}
-          />
-          <SidebarResize width={sidebarWidth} onWidth={setSidebarWidth} />
-        </div>
-      </Show>
+        <Show when={sidebarVisible()}>
+          <div class="sidebar-col">
+            <Sidebar
+              tree={tree}
+              onNotice={setTreeNotice}
+              width={sidebarWidth()}
+              sync={wereadSync}
+              wereadDir={settings.wereadLocalDir()}
+              githubSync={githubSync}
+              githubDir={settings.syncLocalDir()}
+            />
+            <SidebarResize width={sidebarWidth} onWidth={setSidebarWidth} />
+          </div>
+        </Show>
 
-      {/* 工具栏已移入标准桌面菜单（File/Edit/View/Window/Help），保持界面简洁 */}
-      {/* <div class="toolbar"> ... </div> */}
+        {/* 工具栏已移入标准桌面菜单（File/Edit/View/Window/Help），保持界面简洁 */}
+        {/* <div class="toolbar"> ... </div> */}
 
-      {/* 标签条已下移到每块分屏里（M4-R 分组模型），`.app` 的这一行因此空着：
+        {/* 标签条已下移到每块分屏里（M4-R 分组模型），`.app` 的这一行因此空着：
           grid 的行数必须固定，所以**不删这一行**，只是没有 item 落在上面（`auto` 塌成 0）。
           理由见 styles.css 里 `.app` 那条注释 */}
 
-      {/* Markdown 工具栏（M4-F）。可见性是**落盘偏好**（`~/.vela/settings.json` 的
+        {/* Markdown 工具栏（M4-F）。可见性是**落盘偏好**（`~/.vela/settings.json` 的
           `markdownToolbar`）：点 × 或 View › Markdown 工具栏之后重启仍按上次的选择。
           与预览面板独立：工具栏答「编辑时有没有快捷按钮」，预览答「渲染出来是什么样」 */}
-      <Show when={settings.mdToolbarVisible()}>
-        <MarkdownToolbar
-          editor={() => ws.focusedEditor()}
-          onToggle={() => settings.setMdToolbarVisible(false)}
-          previewMode={previewMode}
-          previewAvailable={previewAvailable}
-          onPreviewMode={setPreviewMode}
-        />
-      </Show>
+        <Show when={settings.mdToolbarVisible()}>
+          <MarkdownToolbar
+            editor={() => ws.focusedEditor()}
+            onToggle={() => settings.setMdToolbarVisible(false)}
+            previewMode={previewMode}
+            previewAvailable={previewAvailable}
+            onPreviewMode={setPreviewMode}
+          />
+        </Show>
 
-      {/* 常驻容器：.app 是 grid，行数必须固定。两条提示各自当 grid item 的话，
+        {/* 常驻容器：.app 是 grid，行数必须固定。两条提示各自当 grid item 的话，
           出现 0/1/2 条时 1fr 会落到不同的行上，正文区被挤掉 */}
-      <div class="notices">
-        <Show when={sessionWarning()}>
-          {(text) => (
+        <div class="notices">
+          <Show when={sessionWarning()}>
+            {(text) => (
+              <div class="notice warning">
+                <span>{text()}</span>
+                <button class="notice-close" onClick={() => setSessionWarning(null)} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+          <Show when={settingsNotice()}>
+            {(text) => (
+              <div class="notice warning">
+                <span>{text()}</span>
+                <button class="notice-close" onClick={() => setSettingsNotice(null)} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+          <Show when={treeNotice()}>
+            {(n) => (
+              <div class={`notice ${n().level}`}>
+                <span>{n().text}</span>
+                <button class="notice-close" onClick={() => setTreeNotice(null)} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+          <Show when={reloadedNotice()}>
+            {(text) => (
+              <div class="notice ok">
+                <span>{text()}</span>
+                <button class="notice-close" onClick={() => setReloadedNotice(null)} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+          <Show when={editorNotice()}>
+            {(n) => (
+              // ⚠️ `plain` 那一档必须渲染成光秃秃的 `notice`，而不是 `notice plain`：
+              // `.notice.plain` 在 `styles.css` 里没有规则，多写一个类名不会报错，
+              // 但「无色」这件事就从「没有修饰类」变成了「有一个没人实现的修饰类」——
+              // 而 M3-A-5 那条用例钉的正是 `className === 'notice'`
+              <div class={n().level === 'plain' ? 'notice' : `notice ${n().level}`}>
+                <span>{n().text}</span>
+                <button class="notice-close" onClick={() => setEditorNotice(null)} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+          <Show when={activeDoc().lossy()}>
             <div class="notice warning">
-              <span>{text()}</span>
-              <button class="notice-close" onClick={() => setSessionWarning(null)} title="关闭">
-                ×
-              </button>
+              这个文件没能完整解码，正文里的 U+FFFD 是替换字符。<strong>原样保存会永久损坏它</strong>
+              ——可以在状态栏的编码菜单里选「以…重新打开」换个编码重读一次，或者另存为一份新文件。
             </div>
-          )}
-        </Show>
-        <Show when={settingsNotice()}>
-          {(text) => (
-            <div class="notice warning">
-              <span>{text()}</span>
-              <button class="notice-close" onClick={() => setSettingsNotice(null)} title="关闭">
-                ×
-              </button>
-            </div>
-          )}
-        </Show>
-        <Show when={treeNotice()}>
-          {(n) => (
-            <div class={`notice ${n().level}`}>
-              <span>{n().text}</span>
-              <button class="notice-close" onClick={() => setTreeNotice(null)} title="关闭">
-                ×
-              </button>
-            </div>
-          )}
-        </Show>
-        <Show when={reloadedNotice()}>
-          {(text) => (
-            <div class="notice ok">
-              <span>{text()}</span>
-              <button class="notice-close" onClick={() => setReloadedNotice(null)} title="关闭">
-                ×
-              </button>
-            </div>
-          )}
-        </Show>
-        <Show when={editorNotice()}>
-          {(n) => (
-            // ⚠️ `plain` 那一档必须渲染成光秃秃的 `notice`，而不是 `notice plain`：
-            // `.notice.plain` 在 `styles.css` 里没有规则，多写一个类名不会报错，
-            // 但「无色」这件事就从「没有修饰类」变成了「有一个没人实现的修饰类」——
-            // 而 M3-A-5 那条用例钉的正是 `className === 'notice'`
-            <div class={n().level === 'plain' ? 'notice' : `notice ${n().level}`}>
-              <span>{n().text}</span>
-              <button class="notice-close" onClick={() => setEditorNotice(null)} title="关闭">
-                ×
-              </button>
-            </div>
-          )}
-        </Show>
-        <Show when={activeDoc().lossy()}>
-          <div class="notice warning">
-            这个文件没能完整解码，正文里的 U+FFFD 是替换字符。<strong>原样保存会永久损坏它</strong>
-            ——可以在状态栏的编码菜单里选「以…重新打开」换个编码重读一次，或者另存为一份新文件。
-          </div>
-        </Show>
-        <Show when={activeDoc().notice()}>
-          {(n) => (
-            <div class={`notice ${n().level}`}>
-              <span>{n().text}</span>
-              <button class="notice-close" onClick={() => activeDoc().dismissNotice()} title="关闭">
-                ×
-              </button>
-            </div>
-          )}
-        </Show>
-      </div>
+          </Show>
+          <Show when={activeDoc().notice()}>
+            {(n) => (
+              <div class={`notice ${n().level}`}>
+                <span>{n().text}</span>
+                <button class="notice-close" onClick={() => activeDoc().dismissNotice()} title="关闭">
+                  ×
+                </button>
+              </div>
+            )}
+          </Show>
+        </div>
 
-      {/* `.main` 是新增的一层纵向 flex，整个占住 `.app` 第四行那份 1fr：上面是正文区，
+        {/* `.main` 是新增的一层纵向 flex，整个占住 `.app` 第四行那份 1fr：上面是正文区，
           下面是全局搜索的结果面板。刻意不给 `.app` 的 grid 加第六行——那里行数固定为五行
           （工具栏/标签条/提示条/正文/状态栏），多插一行就会把 `1fr` 挤到错误的行上，
           styles.css 里那条注释正是在警告这件事。
@@ -1895,92 +1904,92 @@ export default function App() {
           （侧边栏不在这儿——它是 `.app` 的左列 `.sidebar-col`）。
           两层收起时都是 `<Show>` 直接不渲染，不留任何占位——没开过搜索的用户看到的
           布局与加这两层之前逐像素相同。 */}
-      <div class="main">
-        {/* 拖过分隔线之后（`previewWidth` 有值）预览栏改吃固定宽度，`--preview-width` 就是
+        <div class="main">
+          {/* 拖过分隔线之后（`previewWidth` 有值）预览栏改吃固定宽度，`--preview-width` 就是
             用户选的那一份；`preview-resized` 同时挂上两侧的 min-width，窗口缩小时由 CSS
             先把预览压回下限、再守编辑区（理由见 styles.css 那一段）。
             ⚠️ 只在本轮真的并排时挂：`only` 档里预览是 `flex: 1 1 0%` 吃满整行，
             带着固定宽度会让右边空出一条「分隔线底色」 */}
-        <div
-          class="body-row"
-          ref={bodyRowEl}
-          classList={{ 'preview-resized': previewSideBySide() && previewWidth() !== null }}
-          style={
-            previewSideBySide() && previewWidth() !== null ? { '--preview-width': `${previewWidth()}px` } : undefined
-          }
-        >
-          {/* 大纲那一栏（M3-A-4）。放在 `.body` **之前**：
+          <div
+            class="body-row"
+            ref={bodyRowEl}
+            classList={{ 'preview-resized': previewSideBySide() && previewWidth() !== null }}
+            style={
+              previewSideBySide() && previewWidth() !== null ? { '--preview-width': `${previewWidth()}px` } : undefined
+            }
+          >
+            {/* 大纲那一栏（M3-A-4）。放在 `.body` **之前**：
               `.body-row` 是横向 flex，顺序就是屏幕顺序，而左边是这份文档的结构（大纲），
               中间是「写」，右边（预览）是「结果」。
               放到右边去的话它会与预览抢同一半宽，而两个同时开着是常态。
               分隔线同样沿用「gap 露出底色」，所以这一栏也**不加 border** */}
-          <Show when={outlineVisible()}>
-            <Suspense>
-              <OutlinePanel
-                source={followedEditor}
-                revision={ws.revision}
-                tabId={() => ws.activeTab().id}
-                onJump={outlineJump}
-                onClose={() => setOutlineVisible(false)}
-              />
-            </Suspense>
-          </Show>
+            <Show when={outlineVisible()}>
+              <Suspense>
+                <OutlinePanel
+                  source={followedEditor}
+                  revision={ws.revision}
+                  tabId={() => ws.activeTab().id}
+                  onJump={outlineJump}
+                  onClose={() => setOutlineVisible(false)}
+                />
+              </Suspense>
+            </Show>
 
-          {/* 阅读模式（`previewMode` 的 `only` 档）：`.preview-only` 把这一整块 `display: none`。
+            {/* 阅读模式（`previewMode` 的 `only` 档）：`.preview-only` 把这一整块 `display: none`。
               🔴 是**藏**不是卸载——预览的数据源 `followedEditor` 拿的是一个活的 CM6 view，
               卸载的话 `ws.focusedView()` 变 null，预览跟着就空了。完整理由与两笔认了的债
               写在 `md/previewMode.ts` 的文件头。
               ⚠️ 判据是 `editorHidden()` 而不是 `previewMode() === 'only'`：没有预览可看的文档
               （`.ts`、只读大文件分片）会降级成并排，理由在它自己的注释里 */}
-          <div class="body" classList={{ column: ws.direction() === 'column', 'preview-only': editorHidden() }}>
-            <For each={ws.panes()}>
-              {(pane) => (
-                <div
-                  class="editor-host"
-                  classList={{ focused: ws.focusedPaneId() === pane.id }}
-                  onContextMenu={(e) => onEditorContextMenu(e, pane)}
-                >
-                  {/* 每屏一条标签条（M4-R）。`.editor-host` 是纵向 flex，于是它就是
+            <div class="body" classList={{ column: ws.direction() === 'column', 'preview-only': editorHidden() }}>
+              <For each={ws.panes()}>
+                {(pane) => (
+                  <div
+                    class="editor-host"
+                    classList={{ focused: ws.focusedPaneId() === pane.id }}
+                    onContextMenu={(e) => onEditorContextMenu(e, pane)}
+                  >
+                    {/* 每屏一条标签条（M4-R）。`.editor-host` 是纵向 flex，于是它就是
                       编辑器上面的第一行。
                       标签右键菜单的失败一句话接到 `treeNotice` 那一条上：提示条是横贯窗口的，
                       而「在 Finder 里显示不出来」既不专属某一块分屏（那是 `editorNotice`，
                       切分屏就清），也不是设置对话框的事。成功不说话，理由在
                       TabStripProps.onError 上 */}
-                  <TabStrip
-                    workspace={ws}
-                    paneId={pane.id}
-                    onError={(text) => setTreeNotice({ level: 'error', text })}
-                  />
-                  {/* 🔴 **替换**而不是在编辑器上叠一层：留着 `EditorPane` 的话
+                    <TabStrip
+                      workspace={ws}
+                      paneId={pane.id}
+                      onError={(text) => setTreeNotice({ level: 'error', text })}
+                    />
+                    {/* 🔴 **替换**而不是在编辑器上叠一层：留着 `EditorPane` 的话
                       `ws.focusedEditor()` 照样返回那块编辑器，于是 `Mod+F`、`Alt+Z`、
                       多光标——所有 `when: (ctx) => ctx.editor !== null` 的命令全部照常可用，
                       而它们改的是那份空 buffer。完整理由在 `ShardPane.tsx` 的模块文档里 */}
-                  <Show
-                    when={shardOf(pane)}
-                    fallback={
-                      <EditorPane
-                        state={paneState(pane)}
-                        onReady={(c) => ws.attach(pane.id, c)}
-                        onDestroy={() => ws.detach(pane.id)}
-                        onFocus={() => ws.notePaneFocus(pane.id)}
-                      />
-                    }
-                  >
-                    {(shard) => <ShardPane view={shard()} onFocus={() => ws.notePaneFocus(pane.id)} />}
-                  </Show>
-                </div>
-              )}
-            </For>
-          </div>
+                    <Show
+                      when={shardOf(pane)}
+                      fallback={
+                        <EditorPane
+                          state={paneState(pane)}
+                          onReady={(c) => ws.attach(pane.id, c)}
+                          onDestroy={() => ws.detach(pane.id)}
+                          onFocus={() => ws.notePaneFocus(pane.id)}
+                        />
+                      }
+                    >
+                      {(shard) => <ShardPane view={shard()} onFocus={() => ws.notePaneFocus(pane.id)} />}
+                    </Show>
+                  </div>
+                )}
+              </For>
+            </div>
 
-          {/* 编辑区与预览之间的分隔线，同时是拖拽把手（`md/PreviewResize.tsx`）。
+            {/* 编辑区与预览之间的分隔线，同时是拖拽把手（`md/PreviewResize.tsx`）。
               ⚠️ 只在**真并排**时出现：`only` 档里 `.body` 是 `display: none`，没有可拖的两侧；
               而文档没有预览可看时 `only` 会降级成并排，那一档仍然可拖 */}
-          <Show when={previewSideBySide()}>
-            <PreviewResize width={previewWidth} total={previewSplitTotal} onWidth={setPreviewWidth} />
-          </Show>
+            <Show when={previewSideBySide()}>
+              <PreviewResize width={previewWidth} total={previewSplitTotal} onWidth={setPreviewWidth} />
+            </Show>
 
-          {/* Markdown 预览那一栏（M3-A-3）。放在 `.body` **之后**：`.body-row` 是横向 flex，
+            {/* Markdown 预览那一栏（M3-A-3）。放在 `.body` **之后**：`.body-row` 是横向 flex，
               顺序就是屏幕顺序，而「左边写、右边看」是这类面板的通用约定（VS Code / Obsidian
               都是）。分隔线沿用 `.body-row` 那套「gap 露出底色」，所以这一栏**不加 border**——
               border 参与盒模型，而旁边 CM6 靠父容器的 clientHeight 算可视行数
@@ -1993,89 +2002,89 @@ export default function App() {
               而它是 `flex: 1 1 0%`，剩下的宽度自然全归它。
               ⚠️ 面板上的 × 直接回 `off` 而不是退一档：× 的语义是「关掉这一栏」，
               用户点它的时候要的就是预览消失，不是换一个形态 */}
-          <Show when={previewMode() !== 'off'}>
-            <Suspense>
-              <MarkdownPreview
-                source={followedEditor}
-                revision={ws.revision}
-                tabId={() => ws.activeTab().id}
-                alone={editorHidden}
-                onOpenLink={(path) => void openPreviewLink(path)}
-                onClose={() => setPreviewMode('off')}
-              />
-            </Suspense>
-          </Show>
+            <Show when={previewMode() !== 'off'}>
+              <Suspense>
+                <MarkdownPreview
+                  source={followedEditor}
+                  revision={ws.revision}
+                  tabId={() => ws.activeTab().id}
+                  alone={editorHidden}
+                  onOpenLink={(path) => void openPreviewLink(path)}
+                  onClose={() => setPreviewMode('off')}
+                />
+              </Suspense>
+            </Show>
 
-          {/* JSON 预览那一栏（M4-D）。放在 Markdown 预览**之后**：两个都开时，
+            {/* JSON 预览那一栏（M4-D）。放在 Markdown 预览**之后**：两个都开时，
               JSON 预览在最右边。顺序是「编辑器 → Markdown 预览 → JSON 预览」，
               与「写 → 看渲染 → 看结构」的工作流一致。
               
               ️ 与 Markdown 预览共用同一个 `source` / `revision` / `tabId`，
               因为两个面板都跟着聚焦的那块分屏走 */}
-          <Show when={jsonPreviewVisible()}>
+            <Show when={jsonPreviewVisible()}>
+              <Suspense>
+                <JsonPreview
+                  source={followedEditor}
+                  revision={ws.revision}
+                  tabId={() => ws.activeTab().id}
+                  onClose={() => setJsonPreviewVisible(false)}
+                />
+              </Suspense>
+            </Show>
+          </div>
+
+          <Show when={search.visible()}>
             <Suspense>
-              <JsonPreview
-                source={followedEditor}
-                revision={ws.revision}
-                tabId={() => ws.activeTab().id}
-                onClose={() => setJsonPreviewVisible(false)}
-              />
+              <FindInFiles panel={search} />
             </Suspense>
           </Show>
         </div>
 
-        <Show when={search.visible()}>
-          <Suspense>
-            <FindInFiles panel={search} />
-          </Suspense>
-        </Show>
-      </div>
+        <StatusBar
+          workspace={ws}
+          sidebar={{ open: sidebarVisible, toggle: () => setSidebarVisible((v) => !v) }}
+          roots={tree.roots}
+        />
 
-      <StatusBar
-        workspace={ws}
-        sidebar={{ open: sidebarVisible, toggle: () => setSidebarVisible((v) => !v) }}
-        roots={tree.roots}
-      />
-
-      {/* `.modal-backdrop` 是 position:fixed，脱离 grid 流，所以不会给行数固定的
+        {/* `.modal-backdrop` 是 position:fixed，脱离 grid 流，所以不会给行数固定的
           `.app` 多加出一行来（绝对定位的子元素不是 grid item） */}
-      <Show when={pendingClose()}>{(pending) => <DiscardDialog names={pending().names} onDecide={decide} />}</Show>
+        <Show when={pendingClose()}>{(pending) => <DiscardDialog names={pending().names} onDecide={decide} />}</Show>
 
-      {/* 外部改动的裁决框（M2-G）。⚠️ 与上面那个关闭确认**互斥**：`resolve('closeTab')`
+        {/* 外部改动的裁决框（M2-G）。⚠️ 与上面那个关闭确认**互斥**：`resolve('closeTab')`
           自己就会把 DiscardDialog 叫出来（脏标签要再问一次），而两个 `.modal-backdrop`
           同时在场会叠成两层遮罩——z-index 同为 10，谁在上面只取决于 DOM 顺序，
           被压在底下那个点不着。所以让关闭确认优先：它是用户刚刚亲手点出来的那一个，
           而冲突队列会一直等着（`fileWatch.current()` 不会因为没人看就丢掉） */}
-      <Show when={pendingClose() === null && fileWatch.current()}>
-        {(conflict) => (
-          <FileConflictDialog
-            conflict={conflict()}
-            pending={fileWatch.pending()}
-            onChoose={(choice) => void fileWatch.resolve(choice)}
-          />
-        )}
-      </Show>
+        <Show when={pendingClose() === null && fileWatch.current()}>
+          {(conflict) => (
+            <FileConflictDialog
+              conflict={conflict()}
+              pending={fileWatch.pending()}
+              onChoose={(choice) => void fileWatch.resolve(choice)}
+            />
+          )}
+        </Show>
 
-      {/* 全局替换的确认单（M2-D）。渲染在这里而不是面板自己里面：它是 `.modal-backdrop`，
+        {/* 全局替换的确认单（M2-D）。渲染在这里而不是面板自己里面：它是 `.modal-backdrop`，
           要盖住整个窗口，而面板只是 `.main` 底下那 240px——挂在里面的话遮罩只罩住面板自己。
           批准它是 Vela 里唯一一处批量写盘，也是唯一一处没有跨文件撤销的操作 */}
-      <Show when={search.confirm()}>
-        {(plan) => (
-          <ReplaceConfirm plan={plan()} onApply={() => void search.confirmApply()} onCancel={search.dismissConfirm} />
-        )}
-      </Show>
+        <Show when={search.confirm()}>
+          {(plan) => (
+            <ReplaceConfirm plan={plan()} onApply={() => void search.confirmApply()} onCancel={search.dismissConfirm} />
+          )}
+        </Show>
 
-      {/* 跳转浮层（M2-E，Cmd+P / Cmd+R）。`.palette-backdrop` 同样是 position:fixed，
+        {/* 跳转浮层（M2-E，Cmd+P / Cmd+R）。`.palette-backdrop` 同样是 position:fixed，
           不给行数固定的 `.app` 多加一行。放在最后面是让 DOM 顺序与层叠顺序一致：
           它的 z-index 比上面两个模态都高（理由写在 styles.css 那一段上），
           于是「后面的在上面」这条直觉在这里也成立，读代码的人不必回头去查 z-index */}
-      <Show when={goto.visible()}>
-        <Suspense>
-          <QuickOpen goto={goto} />
-        </Suspense>
-      </Show>
+        <Show when={goto.visible()}>
+          <Suspense>
+            <QuickOpen goto={goto} />
+          </Suspense>
+        </Show>
 
-      {/* 命令面板（M3-B-1d，Cmd+Shift+P）与工具箱（M3-B-1，Cmd+Shift+T）。
+        {/* 命令面板（M3-B-1d，Cmd+Shift+P）与工具箱（M3-B-1，Cmd+Shift+T）。
           🔴 外面这一层 `<Show>` 是 M3-C-2 加的：两个组件都走 `lazy()`，
           而 `lazy` 那一次 import 是在**组件被创建时**发出的，不是在这个文件被求值时——
           所以只要这里无条件写着 `<CommandPalette …/>`，它就跟静态 import 一样在启动时进来了。
@@ -2087,77 +2096,78 @@ export default function App() {
           （面板自己会先收起，见 `commands/palette.ts` 的 `commit()`，但收起与展开
           在同一个 tick 里，谁在上面还是得由 DOM 顺序兜住）。
           ⚠️ 两个 `<Suspense>` 都**不产生 DOM 节点**，于是这条顺序在懒加载之后照旧成立 */}
-      <Show when={palette.visible()}>
-        <Suspense>
-          <CommandPalette palette={palette} />
-        </Suspense>
-      </Show>
-      <Show when={toolbox.visible()}>
-        <Suspense>
-          <ToolBox box={toolbox} />
-        </Suspense>
-      </Show>
+        <Show when={palette.visible()}>
+          <Suspense>
+            <CommandPalette palette={palette} />
+          </Suspense>
+        </Show>
+        <Show when={toolbox.visible()}>
+          <Suspense>
+            <ToolBox box={toolbox} />
+          </Suspense>
+        </Show>
 
-      {/* 设置对话框（菜单触发，View → 设置... / Cmd+,）。
+        {/* 设置对话框（菜单触发，View → 设置... / Cmd+,）。
           🔴 组件走 `lazy()`，外面那层 `<Show>` 是它不提前进首屏的唯一凭据，理由见上面
           那个 `lazy()` 的注释；`<Suspense>` 不产生 DOM 节点，所以这里的层叠顺序照旧 */}
-      <Show when={settingsDialogVisible()}>
-        <Suspense>
-          <SettingsDialog
-            settings={settings}
-            onClose={() => setSettingsDialogVisible(false)}
-            onOpenKeybindings={() => {
-              setSettingsDialogVisible(false)
-              setKeybindingsDialogVisible(true)
+        <Show when={settingsDialogVisible()}>
+          <Suspense>
+            <SettingsDialog
+              settings={settings}
+              onClose={() => setSettingsDialogVisible(false)}
+              onOpenKeybindings={() => {
+                setSettingsDialogVisible(false)
+                setKeybindingsDialogVisible(true)
+              }}
+            />
+          </Suspense>
+        </Show>
+
+        {/* 快捷键配置对话框（M4-E）*/}
+        <Show when={keybindingsDialogVisible()}>
+          <KeybindingsDialog
+            onClose={() => setKeybindingsDialogVisible(false)}
+            commands={commandList()}
+            platform={registry.platform}
+            setKeybinding={(id, keybinding) => {
+              try {
+                registry.rebind(id, keybinding)
+              } catch (err) {
+                console.warn(`[keybindings] 命令 "${id}" 的绑定 "${keybinding}" 无效:`, err)
+                return false
+              }
+              keybindingStore.set(id, [keybinding])
+              setKbVersion((v) => v + 1)
+              return true
+            }}
+            resetKeybinding={(id) => {
+              // def.keybinding 永远是内置默认（rebind 不动 def），递回去就是重置
+              registry.rebind(id, registry.get(id)?.keybinding)
+              keybindingStore.reset(id)
+              setKbVersion((v) => v + 1)
             }}
           />
-        </Suspense>
-      </Show>
+        </Show>
 
-      {/* 快捷键配置对话框（M4-E）*/}
-      <Show when={keybindingsDialogVisible()}>
-        <KeybindingsDialog
-          onClose={() => setKeybindingsDialogVisible(false)}
-          commands={commandList()}
-          platform={registry.platform}
-          setKeybinding={(id, keybinding) => {
-            try {
-              registry.rebind(id, keybinding)
-            } catch (err) {
-              console.warn(`[keybindings] 命令 "${id}" 的绑定 "${keybinding}" 无效:`, err)
-              return false
-            }
-            keybindingStore.set(id, [keybinding])
-            setKbVersion((v) => v + 1)
-            return true
-          }}
-          resetKeybinding={(id) => {
-            // def.keybinding 永远是内置默认（rebind 不动 def），递回去就是重置
-            registry.rebind(id, registry.get(id)?.keybinding)
-            keybindingStore.reset(id)
-            setKbVersion((v) => v + 1)
-          }}
-        />
-      </Show>
-
-      {/* 正文的右键菜单。挂在 `.app` 这一层而不是 `.editor-host` 里面：`.tree-menu` 是
+        {/* 正文的右键菜单。挂在 `.app` 这一层而不是 `.editor-host` 里面：`.tree-menu` 是
           `position: fixed`（脱离文档流，不给 grid 多添一行），而挂在外面的话它就不会被
           编辑器的 `overflow: hidden` 裁掉——菜单在窗口右下角弹出时正是这一条兜住它。
           ⚠️ 复用文件树那一个外壳（第三个宿主，理由见 `project/TreeMenu.tsx` 的文件头），
           `keepFocus` 是编辑器独有的要求：焦点落到菜单按钮上再还回去，那一下
           `contentDOM.focus()` 会让浏览器按旧选区滚动，表现是「折完了，视图跳到文件开头」 */}
-      <Show when={editorMenu()}>
-        {(m) => (
-          <TreeMenu
-            x={m().x}
-            y={m().y}
-            items={editorMenuItems(m().pane, m().pos)}
-            onPick={(action) => onEditorMenuPick(m().pane, action, m().pos)}
-            onClose={() => setEditorMenu(null)}
-            keepFocus
-          />
-        )}
-      </Show>
-    </div>
+        <Show when={editorMenu()}>
+          {(m) => (
+            <TreeMenu
+              x={m().x}
+              y={m().y}
+              items={editorMenuItems(m().pane, m().pos)}
+              onPick={(action) => onEditorMenuPick(m().pane, action, m().pos)}
+              onClose={() => setEditorMenu(null)}
+              keepFocus
+            />
+          )}
+        </Show>
+      </div>
+    </>
   )
 }

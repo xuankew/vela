@@ -301,7 +301,7 @@ describe('虚拟滚动', () => {
   it('滚动时窗口平移：渲染的行换一批，整块用 transform 偏移', async () => {
     ipc.queryProject.mockResolvedValue(many(60))
     await open()
-    scrollList(400) // 第 20 行顶上
+    scrollList(20 * QUICK_OPEN_ROW_HEIGHT) // 第 20 行顶上
     await flush()
 
     expect(rowTexts()[0]).toBe('src/f014.ts') // start = 20 - OVERSCAN
@@ -326,7 +326,7 @@ describe('虚拟滚动', () => {
   it('有了真实高度就渲染「一屏 + 两头各 OVERSCAN」行', async () => {
     ipc.queryProject.mockResolvedValue(many(60))
     await open()
-    setViewport(100) // 5 行
+    setViewport(5 * QUICK_OPEN_ROW_HEIGHT) // 5 行
     await flush()
     expect(rowEls()).toHaveLength(5 + OVERSCAN)
   })
@@ -354,7 +354,7 @@ describe('列表的样子', () => {
     await open()
     const row = rowEls()[0]
     if (!row) throw new Error('一行都没渲染')
-    expect(row.style.paddingLeft).toBe('10px')
+    expect(row.style.paddingLeft).toBe('16px')
     expect(row.classList.contains('symbol')).toBe(false)
     expect(row.getAttribute('title')).toBe('/repo/src/a.ts')
   })
@@ -398,7 +398,7 @@ describe('列表的样子', () => {
     await open('@')
 
     const rows = rowEls()
-    expect(rows.map((r) => r.style.paddingLeft)).toEqual(['10px', '34px', '70px'])
+    expect(rows.map((r) => r.style.paddingLeft)).toEqual(['16px', '40px', '76px'])
     for (const row of rows) expect(row.classList.contains('symbol')).toBe(true)
     expect(rowTexts()).toEqual(['一级', '三级', '六级'])
   })
@@ -576,7 +576,7 @@ describe('键盘', () => {
   it('翻页翻多少由量到的可视区决定', async () => {
     ipc.queryProject.mockResolvedValue(many(60))
     await open()
-    setViewport(100) // 5 行
+    setViewport(5 * QUICK_OPEN_ROW_HEIGHT) // 5 行
     await flush()
 
     key(input(), 'PageDown')
@@ -683,7 +683,7 @@ describe('最近项目（Cmd+Shift+O）', () => {
     await openProjects()
     const row = rowEls()[0]
     if (!row) throw new Error('一行都没渲染')
-    expect(row.style.paddingLeft).toBe('10px')
+    expect(row.style.paddingLeft).toBe('16px')
     expect(row.classList.contains('symbol')).toBe(false)
   })
 
