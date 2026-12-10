@@ -37,6 +37,7 @@ const {
   settingsCmd,
   gitCmd,
   printCmd,
+  openCmd,
 } = vi.hoisted(() => {
   /**
    * 会话存档这一头（M1-F）。App 一挂载就会 `load_session`，关窗放行后会 `save_session`，
@@ -232,6 +233,14 @@ const {
    * 失败的症状是一条**红色**提示，而不是按了没反应。
    */
   const printCmd: { calls: number; error: unknown } = { calls: 0, error: null }
+  /**
+   * 访达「打开方式」那一头（`open_paths`）。`queued` 是启动时 Rust 侧攒着的路径，
+   * `take_opened_paths` 取走一份就清空——与 Rust 侧「只能取一次」同形。
+   *
+   * ⚠️ 缺省必须是 `[]` 而不是落到下面的 `return undefined`：App 每次挂载都会取一次，
+   * undefined 会让 `.length` 在微任务里抛，而那一抛没有人接
+   */
+  const openCmd: { queued: string[] } = { queued: [] }
   return {
     ipc: {
       openFile: vi.fn<typeof import('./ipc/fs').openFile>(),
@@ -255,6 +264,7 @@ const {
     settingsCmd,
     gitCmd,
     printCmd,
+    openCmd,
   }
 })
 
@@ -274,6 +284,7 @@ vi.mock('@tauri-apps/api/core', () => tauriCore)
 import App from './App'
 import { MAX_PANES } from './doc/workspace'
 import type { StoredImage } from './ipc/asset'
+import { OPEN_PATHS_EVENT } from './ipc/openPaths'
 import { REPLACE_DONE_EVENT, REPLACE_FAILED_EVENT, REPLACE_PROGRESS_EVENT, type ReplaceSummary } from './ipc/replace'
 import { SEARCH_BATCH_EVENT, SEARCH_DONE_EVENT, SEARCH_FAILED_EVENT } from './ipc/search'
 import type { Settings } from './ipc/settings'
@@ -448,6 +459,7 @@ beforeEach(async () => {
   settingsCmd.saved = []
   printCmd.calls = 0
   printCmd.error = null
+  openCmd.queued = []
   disk = {}
   projectCmd.fs = {
     '': [dirEntry('src', 'src', true), dirEntry('README.md', 'README.md', false), dirEntry('docs', 'docs', true)],
@@ -608,6 +620,12 @@ beforeEach(async () => {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (printCmd.error !== null) throw printCmd.error
       return undefined
+    }
+    if (cmd === 'take_opened_paths') {
+      // 取一份清一份：第二次取回空数组，之后的事件走 `vela://open-paths`
+      const paths = openCmd.queued
+      openCmd.queued = []
+      return paths
     }
     return undefined
   })
@@ -984,6 +1002,24 @@ describe('App 接线', () => {
     // 提示条容器常驻但没有内容：它占着 grid 的第二行，行数必须是固定的
     expect(container.querySelector('.notices')).not.toBeNull()
     expect(container.querySelector('.notice')).toBeNull()
+  })
+
+  it('运行中「打开方式」送来的文件：事件到达即打开', async () => {
+    ipc.openFile.mockResolvedValue(textFile({ text: '# 你好' }))
+    await fireEvent(OPEN_PATHS_EVENT, { paths: ['/repo/README.md'] })
+    expect(ipc.openFile).toHaveBeenCalledWith('/repo/README.md')
+    expect(statusName()).toBe('README.md')
+  })
+
+  it('冷启动时「打开方式」送来的文件：启动完成后取队列并打开', async () => {
+    // Rust 侧在 webview 就绪之前就把路径攒下了（`open_paths` 的模块文档），
+    // 这里演的就是那一次「取」
+    openCmd.queued = ['/repo/README.md']
+    ipc.openFile.mockResolvedValue(textFile({ text: '# 你好' }))
+    await restartWith(null)
+    expect(tauriCore.invoke).toHaveBeenCalledWith('take_opened_paths')
+    expect(ipc.openFile).toHaveBeenCalledWith('/repo/README.md')
+    expect(statusName()).toBe('README.md')
   })
 
   it('输入会经 onUpdate 推到状态栏（CM6 → signal 的回路在真实 App 里通）', () => {

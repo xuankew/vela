@@ -25,6 +25,9 @@ mod weread;
 // M8-5 的 GitHub token 钥匙串层（REST 六条在 M8-8）。与 `weread` 同一个理由保持私有：
 // 三条命令在 `invoke_handler` 里注册，模块内每个 `pub` 项都有真实调用方
 mod github;
+// 访达「打开方式」送进来的文件：`RunEvent::Opened` 先攒后发，前端挂好监听后来取。
+// 为什么必须有这一层（冷启动时事件比 webview 早到）见模块文档
+mod open_paths;
 
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
@@ -135,6 +138,9 @@ pub fn run() {
         // （⚠️ 它是这四份里唯一一个**必须有人来收尾**的：一个条目就是一个 fd，
         // 而 fd 不会因为没人再提它就自己关掉）
         .manage(shard::ShardRegistry::default())
+        // 第五份 managed state：访达「打开方式」的路径队列。它是这五份里唯一一份
+        // **需要在 webview 就绪之前就开始攒东西**的，见 `open_paths` 的模块文档
+        .manage(open_paths::OpenQueue::default())
         // M7-9 的自定义协议：预览里的本地图片由 Rust 校验后直接回字节。
         // 为什么不用 Tauri 自带的 asset 协议、为什么这个响应刻意不带 CORS 头，
         // 都写在 `imgproto` 的模块文档里
@@ -201,6 +207,8 @@ pub fn run() {
             commands::query_project,
             commands::git_heads,
             watcher::set_watched,
+            // 访达「打开方式」攒下的路径：前端挂好监听后取一次，之后改走 vela://open-paths
+            open_paths::take_opened_paths,
             shard::open_large,
             shard::read_lines,
             shard::close_large
@@ -229,8 +237,19 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while running Vela")
-        .run(|app, event| {
-            if let RunEvent::ExitRequested { code, api, .. } = event {
+        .run(|app, event| match event {
+            // 访达「打开方式」送来的文件。这一条比 webview 早到（冷启动时就是比它早），
+            // 所以只往队列里塞，由前端挂好监听后来取——见 `open_paths` 的模块文档。
+            // ⚠️ 这个变体只在苹果平台存在，所以整条分支带 cfg；不处理它的表现是
+            // 「Vela 起来了，但那个文件没开」，界面上没有任何东西可看
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+            RunEvent::Opened { urls } => {
+                let paths = open_paths::file_urls_to_paths(&urls);
+                if !paths.is_empty() {
+                    open_paths::queue_or_emit(app, paths);
+                }
+            }
+            RunEvent::ExitRequested { code, api, .. } => {
                 // `code` 为 None 表示「最后一个窗口没了」，那是我们自己的 destroy()
                 // 引发的正常退场，必须放行——否则应用永远退不出去。
                 if code.is_none() {
@@ -239,6 +258,7 @@ pub fn run() {
                 api.prevent_exit();
                 let _ = app.emit(REQUEST_CLOSE, ());
             }
+            _ => {}
         });
 }
 
@@ -299,5 +319,13 @@ mod tests {
         assert_eq!(super::GITHUB_PROGRESS, "vela://github-progress");
         assert_eq!(super::GITHUB_DONE, "vela://github-done");
         assert_eq!(super::GITHUB_FAILED, "vela://github-failed");
+    }
+
+    /// 与 `src/ipc/openPaths.ts` 的 `OPEN_PATHS_EVENT` 对照。
+    /// ⚠️ 这条与 `FILE_CHANGED` 那一档同一个失败方式，但发生在**应用刚启动**时：
+    /// 双开一个文件却什么都不发生，用户只会以为「这个软件不支持我这么打开」
+    #[test]
+    fn open_paths_event_matches_frontend() {
+        assert_eq!(super::open_paths::OPEN_PATHS_EVENT, "vela://open-paths");
     }
 }

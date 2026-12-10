@@ -45,6 +45,7 @@ import { symbolTable, wordUnderCaret } from './goto/syntax'
 import { attachFileDrop, handleDroppedPaths } from './ipc/dragDrop'
 import { describeFsError, saveFile } from './ipc/fs'
 import { uploadImage } from './ipc/oss'
+import { attachOpenPaths, takeOpenedPaths } from './ipc/openPaths'
 import { queryProject } from './ipc/project'
 import { attachReplaceListeners } from './ipc/replace'
 import { attachSearchListeners } from './ipc/search'
@@ -211,6 +212,7 @@ export default function App() {
   let detachReplace: (() => void) | undefined
   let detachFileWatch: (() => void) | undefined
   let detachDrop: (() => void) | undefined
+  let detachOpenPaths: (() => void) | undefined
   let detachMenu: (() => void) | undefined
   let detachWeread: (() => void) | undefined
   let detachGithub: (() => void) | undefined
@@ -1718,17 +1720,32 @@ export default function App() {
       if (tornDown) dispose()
       else detachFileWatch = dispose
     })
-    // 拖文件进窗口打开（M4-G）。与关窗守卫同一条要求：启动第一时间挂上，
-    // 挂上之前到达的 drop 事件会丢——而那一下就发生在窗口刚出现的时候
-    void attachFileDrop((paths) => {
+    // 系统递进来的路径都走这一条：拖放的文件、「打开方式」打开的文件。
+    // 拒绝二进制、串行 `openAt`、先开后说 都在 `handleDroppedPaths` 里
+    const openSystemPaths = (paths: string[]) => {
       void handleDroppedPaths(paths, {
         openAt: (p) => ws.openAt(p),
         notify: (text) => setEditorNotice({ level: 'error', text }),
       })
-    }).then((unlisten) => {
+    }
+    // 拖文件进窗口打开（M4-G）。与关窗守卫同一条要求：启动第一时间挂上，
+    // 挂上之前到达的 drop 事件会丢——而那一下就发生在窗口刚出现的时候
+    void attachFileDrop(openSystemPaths).then((unlisten) => {
       if (tornDown) unlisten()
       else detachDrop = unlisten
     })
+    // 访达「打开方式 → Vela」。⚠️ 顺序是**先挂监听、后取攒下的**：冷启动那一次
+    // 在 webview 之前就由 Rust 收下了（`open_paths` 的模块文档），而「就绪」是在
+    // 取的时候才置上的——反过来取，挂与取之间到达的那一次两边都接不到
+    void attachOpenPaths(openSystemPaths)
+      .then((unlisten) => {
+        if (tornDown) unlisten()
+        else detachOpenPaths = unlisten
+        return takeOpenedPaths()
+      })
+      .then((paths) => {
+        if (!tornDown && paths.length > 0) openSystemPaths(paths)
+      })
   })
 
   onCleanup(() => {
@@ -1742,6 +1759,7 @@ export default function App() {
     detachGithub?.()
     detachFileWatch?.()
     detachDrop?.()
+    detachOpenPaths?.()
     detachKeys?.()
     disposeCommands?.()
     // 与上面那一条是两笔账：`disposeCommands` 注销的是内置命令，这一条注销的是

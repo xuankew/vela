@@ -33,7 +33,86 @@
       "signingIdentity": "-"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "fileAssociations": [
+      {
+        "ext": ["md", "markdown", "mdown", "mkd"],
+        "name": "Markdown",
+        "description": "Markdown 文档",
+        "role": "Editor",
+        "mimeType": "text/markdown",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["txt", "log", "csv", "tsv"],
+        "name": "纯文本",
+        "description": "纯文本文件",
+        "role": "Editor",
+        "mimeType": "text/plain",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["json", "jsonc"],
+        "name": "JSON",
+        "role": "Editor",
+        "mimeType": "application/json",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["yaml", "yml"],
+        "name": "YAML",
+        "role": "Editor",
+        "mimeType": "text/yaml",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["toml", "ini", "conf"],
+        "name": "配置文件",
+        "role": "Editor",
+        "mimeType": "text/plain",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "js",
+          "mjs",
+          "cjs",
+          "ts",
+          "mts",
+          "cts",
+          "jsx",
+          "tsx",
+          "vue",
+          "svelte",
+          "py",
+          "rs",
+          "go",
+          "java",
+          "c",
+          "h",
+          "cpp",
+          "hpp",
+          "cs",
+          "php",
+          "rb",
+          "sql",
+          "sh",
+          "zsh",
+          "bash",
+          "css",
+          "scss",
+          "less",
+          "html",
+          "htm",
+          "xml",
+          "svg"
+        ],
+        "name": "源代码",
+        "role": "Editor",
+        "mimeType": "text/plain",
+        "rank": "Alternate"
+      }
+    ]
   },
   "plugins": {
     "updater": {
