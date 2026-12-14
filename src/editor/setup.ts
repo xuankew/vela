@@ -43,6 +43,7 @@ import { jsonLint } from './jsonLint'
 import { isJsonLanguage, type LanguageChoice } from './language'
 import { linkCompletions, type LinkCompletionHook } from './linkSource'
 import { tableEditKeymap } from '../md/tableEdit'
+import { emptyDocPlaceholder } from './placeholder'
 import { mouseGestures } from './multiCursor'
 import { imagePaste, type PasteImageHook } from './paste'
 import { coveredRange, escapesCoverage } from './viewport'
@@ -400,6 +401,7 @@ export function languageExtensions(choice: LanguageChoice, support: LanguageSupp
         fontTheme,
         codeFontBySyntax,
         tableEditKeymap,
+        emptyDocPlaceholder(),
       ]
     case 'code':
       // support 为 null 时连校验一起不装，理由见本函数的文档注释

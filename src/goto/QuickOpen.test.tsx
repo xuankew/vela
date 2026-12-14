@@ -272,6 +272,9 @@ describe('挂载与结构', () => {
     for (const row of rows) expect(row.getAttribute('role')).toBe('option')
     expect(rows[0]?.getAttribute('aria-selected')).toBe('true')
     expect(rows[1]?.getAttribute('aria-selected')).toBe('false')
+    // 焦点留在输入框，读屏靠 aria-activedescendant 知道选中停在哪一行
+    expect(input().getAttribute('aria-activedescendant')).toBe('palette-row-0')
+    expect(rows[0]?.id).toBe('palette-row-0')
   })
 
   it('placeholder 把三种用法一次说完：不知道 `:42` 与 `@` 的人根本不会去试', async () => {

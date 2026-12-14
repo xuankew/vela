@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { createCommandRegistry } from '../commands/registry'
 import type { Timer } from '../ui/timer'
 import { ToolBox } from './ToolBox'
+import { focusablesIn } from '../ui/focusTrap'
 import type { ToolDefinition, ToolOptions, ToolResult } from './tool'
 import { createToolBox, OUTPUT_PLACEHOLDER, type ToolBox as Panel, type ToolBoxHost } from './store'
 
@@ -735,6 +736,32 @@ describe('焦点', () => {
     rowEls()[1]?.click()
     await flush()
     expect(document.activeElement).toBe(inputEl())
+  })
+
+  it('关掉之后焦点回打开前那一处（P1-5）', async () => {
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    trigger.focus()
+    mount()
+    await open()
+    expect(document.activeElement).toBe(inputEl())
+    panel.hide()
+    await flush()
+    expect(document.activeElement).toBe(trigger)
+    trigger.remove()
+  })
+
+  it('Tab 走不出浮层：最后一个上 Tab 回第一个（P1-5）', async () => {
+    mount()
+    await open()
+    const list = focusablesIn(must<HTMLElement>('.toolbox'))
+    expect(list.length).toBeGreaterThan(1)
+    const last = list[list.length - 1]!
+    last.focus()
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    last.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(list[0])
   })
 })
 

@@ -44,6 +44,14 @@ export interface TreeMenuProps<A = TreeMenuAction> {
    * 而它们已经上线了，不顺手改行为。
    */
   keepFocus?: boolean
+  /**
+   * 打开时把焦点移进菜单（第一项），方向键在项间走。
+   *
+   * 工具栏那三个下拉菜单必须开：它们是**键盘可达的控件**（P0 要求方向键/回车/Esc），
+   * 焦点不进去方向键就没有作用对象。右键上下文菜单不开——`keepFocus` 那条理由
+   * （焦点留在编辑器）仍然成立，两份宿主各取所需。
+   */
+  focusOnOpen?: boolean
 }
 
 /**
@@ -144,10 +152,31 @@ export function TreeMenu<A = TreeMenuAction>(props: TreeMenuProps<A>) {
     props.onClose()
   }
 
+  /** 可聚焦的项（灰项跳过）。方向键循环走，Home/End 跳两端 */
+  function enabledItems(): HTMLButtonElement[] {
+    return [...(el?.querySelectorAll<HTMLButtonElement>('.tree-menu-item:not(:disabled)') ?? [])]
+  }
+
+  function onMenuKey(e: KeyboardEvent) {
+    const list = enabledItems()
+    if (list.length === 0) return
+    const i = list.indexOf(document.activeElement as HTMLButtonElement)
+    let next: number
+    if (e.key === 'ArrowDown') next = i < 0 ? 0 : (i + 1) % list.length
+    else if (e.key === 'ArrowUp') next = i < 0 ? list.length - 1 : (i - 1 + list.length) % list.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = list.length - 1
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+    list[next]!.focus()
+  }
+
   onMount(() => {
     document.addEventListener('mousedown', onDocDown, true)
     document.addEventListener('keydown', onDocKey, true)
     document.addEventListener('scroll', onDocScroll, true)
+    if (props.focusOnOpen) enabledItems()[0]?.focus()
   })
   onCleanup(() => {
     document.removeEventListener('mousedown', onDocDown, true)
@@ -166,7 +195,13 @@ export function TreeMenu<A = TreeMenuAction>(props: TreeMenuProps<A>) {
   createEffect(() => clamp(props.x, props.y))
 
   return (
-    <div class="tree-menu" ref={el} role="menu" style={{ left: `${pos().x}px`, top: `${pos().y}px` }}>
+    <div
+      class="tree-menu"
+      ref={el}
+      role="menu"
+      style={{ left: `${pos().x}px`, top: `${pos().y}px` }}
+      onKeyDown={onMenuKey}
+    >
       <For each={props.items}>
         {(item) => (
           <>

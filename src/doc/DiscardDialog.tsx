@@ -1,4 +1,5 @@
-import { For, onMount, Show } from 'solid-js'
+import { For, onCleanup, onMount, Show } from 'solid-js'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import type { DiscardDecision } from './workspace'
 
 export interface DiscardDialogProps {
@@ -20,6 +21,8 @@ export interface DiscardDialogProps {
  */
 export function DiscardDialog(props: DiscardDialogProps) {
   let saveButton!: HTMLButtonElement
+  let modalEl: HTMLDivElement | undefined
+  onCleanup(captureFocusOwner())
 
   onMount(() => saveButton.focus())
 
@@ -30,6 +33,7 @@ export function DiscardDialog(props: DiscardDialogProps) {
     <div
       class="modal-backdrop"
       onKeyDown={(e) => {
+        trapTab(e, modalEl)
         // Escape 只在这个对话框自己的子树里生效，不注册进命令中心——见 commands/builtins.ts
         // 里「绑 Escape 的命令一律不注册」那条规矩
         if (e.key === 'Escape') {
@@ -38,7 +42,7 @@ export function DiscardDialog(props: DiscardDialogProps) {
         }
       }}
     >
-      <div class="modal" role="alertdialog" aria-modal="true" aria-label={title()}>
+      <div class="modal" ref={modalEl} role="alertdialog" aria-modal="true" aria-label={title()}>
         <p class="modal-title">{title()}</p>
         <Show when={props.names.length > 1}>
           <ul class="modal-list">

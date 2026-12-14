@@ -305,11 +305,12 @@ function rowByRel(rel: string, root = '/repo'): HTMLElement | undefined {
   return rowEls().find((el) => el.title === path)
 }
 
-function headButton(text: string): HTMLButtonElement {
-  const el = [...container.querySelectorAll<HTMLButtonElement>('.sidebar-head button')].find(
-    (b) => b.textContent === text,
+/** P0 后头部按钮是 SVG 图标，按 title 认（与 App.test 的 sidebarAct 同一条口径） */
+function headButton(titlePrefix: string): HTMLButtonElement {
+  const el = [...container.querySelectorAll<HTMLButtonElement>('.sidebar-head button')].find((b) =>
+    b.title.startsWith(titlePrefix),
   )
-  if (!el) throw new Error(`找不到头部按钮「${text}」`)
+  if (!el) throw new Error(`找不到头部按钮「${titlePrefix}」`)
   return el
 }
 
@@ -574,12 +575,14 @@ describe('渲染', () => {
     expect(rowByRel('src/a.ts')!.style.paddingLeft).toBe('36px')
   })
 
-  it('目录行有 twisty（摊开 ▾ / 收起 ▸），文件行是空占位', async () => {
+  it('目录行有 twisty（摊开朝下 / 收起朝右），文件行是空占位', async () => {
     mount()
     await openRepo()
-    expect(rowByRel('')!.querySelector('.tree-twisty')!.textContent).toBe('▾')
-    expect(rowByRel('src')!.querySelector('.tree-twisty')!.textContent).toBe('▸')
-    expect(rowByRel('README.md')!.querySelector('.tree-twisty')!.textContent).toBe('')
+    // P0：▾/▸ 字符换成同一枚 chevron SVG，收起态挂 .closed 转 -90°
+    expect(rowByRel('')!.querySelector('.tree-twisty svg')).not.toBeNull()
+    expect(rowByRel('')!.querySelector('.tree-twisty svg')!.classList.contains('closed')).toBe(false)
+    expect(rowByRel('src')!.querySelector('.tree-twisty svg')!.classList.contains('closed')).toBe(true)
+    expect(rowByRel('README.md')!.querySelector('.tree-twisty svg')).toBeNull()
   })
 
   it('弱显行：dot 目录与依赖/构建产物带 muted 类，dot 文件与根行不带', async () => {
@@ -645,7 +648,7 @@ describe('渲染', () => {
     await openRepo()
     await tree.toggle(k('src'))
     await flush()
-    expect(rowByRel('src')!.querySelector('.tree-twisty')!.textContent).toBe('▾')
+    expect(rowByRel('src')!.querySelector('.tree-twisty svg')!.classList.contains('closed')).toBe(false)
     expect(rowNames()).toEqual(['repo', 'src', 'a.ts', 'b.ts', 'README.md', 'docs'])
   })
 
@@ -755,7 +758,7 @@ describe('交互', () => {
     await tree.toggle(k('src'))
     await flush()
 
-    headButton('↻').click()
+    headButton('重新读取').click()
     await flush()
 
     expect(calls.map((c) => c[1])).toEqual(['', 'src', '', 'src'])
@@ -766,7 +769,7 @@ describe('交互', () => {
     await openRepo()
     dialog.open.mockResolvedValue(['/notes', '/docs'])
 
-    headButton('+').click()
+    headButton('添加文件夹').click()
     await flush()
 
     // `multiple: true` 是这一项与「打开文件夹…」唯一的区别：加进来的是**第二个**项目，
@@ -782,7 +785,7 @@ describe('交互', () => {
     await openRepo()
     dialog.open.mockResolvedValue(null)
 
-    headButton('+').click()
+    headButton('添加文件夹').click()
     await flush()
 
     expect(tree.roots()).toEqual(['/repo'])
@@ -792,7 +795,7 @@ describe('交互', () => {
     mount()
     await openRepo()
 
-    headButton('×').click()
+    headButton('关闭所有文件夹').click()
 
     expect(rowEls()).toHaveLength(0)
     expect(container.querySelector('.sidebar-open')).not.toBeNull()
@@ -1428,7 +1431,7 @@ describe('名称对话框', () => {
     // 新文件夹自己是收起的（VS Code / Finder 都一样，里面本来也没东西），
     // 但它得是个**目录行**：有 twisty、有 aria-expanded
     const row = rowByRel('src/assets')!
-    expect(row.querySelector('.tree-twisty')!.textContent).toBe('▸')
+    expect(row.querySelector('.tree-twisty svg')!.classList.contains('closed')).toBe(true)
     expect(row.getAttribute('aria-expanded')).toBe('false')
   })
 

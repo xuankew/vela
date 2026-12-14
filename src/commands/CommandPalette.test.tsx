@@ -146,6 +146,16 @@ describe('画出来什么', () => {
     expect(listEl().id).toBe(controls)
   })
 
+  it('aria-activedescendant 指着选中候选，方向键一走它就跟着走', async () => {
+    await open()
+    // 焦点留在输入框（打字不能断），读屏靠这一句知道 ↑↓ 停在哪个候选上
+    expect(inputEl().getAttribute('aria-activedescendant')).toBe('command-palette-row-0')
+    expect(rows()[0]!.id).toBe('command-palette-row-0')
+    key(backdrop(), { key: 'ArrowDown' })
+    expect(inputEl().getAttribute('aria-activedescendant')).toBe('command-palette-row-1')
+    expect(rows()[1]!.id).toBe('command-palette-row-1')
+  })
+
   it('输入框关掉拼写检查与三种自动纠正', async () => {
     await open()
     const el = inputEl()

@@ -901,7 +901,8 @@ function findButton(label: string): HTMLButtonElement | null {
  */
 function headButtonTitles(): string[] {
   const all = [...(findPanel()?.querySelectorAll<HTMLButtonElement>('.find-head button') ?? [])]
-  return all.map((b) => b.textContent ?? '')
+  // 图标按钮没有文字，可访问名称就是它的身份（P0 图标层之后 ⌫/× 两枚是 SVG）
+  return all.map((b) => b.textContent || b.getAttribute('aria-label') || '')
 }
 
 /** 面板最左边那个模式开关。它不是第四个匹配选项，所以 class 也与那三个分开 */
@@ -1001,6 +1002,8 @@ describe('App 接线', () => {
     expect(statusCounts()).toBe('1 行 · 0 字符')
     // 提示条容器常驻但没有内容：它占着 grid 的第二行，行数必须是固定的
     expect(container.querySelector('.notices')).not.toBeNull()
+    // polite 直播区：提示出现时读屏念一遍，不打断正在读的内容（P1-5）
+    expect(container.querySelector('.notices')!.getAttribute('role')).toBe('status')
     expect(container.querySelector('.notice')).toBeNull()
   })
 
@@ -2203,6 +2206,52 @@ describe('全局搜索接线（M2-C）', () => {
     expect(findPanel()).toBeNull()
   })
 
+  /**
+   * 菜单「编辑 › 撤销/重做」原先是 `PredefinedMenuItem`，走 WKWebView 原生文本撤销栈，
+   * 与 CM6 的 history 是两套（真机上实测过：原生按词退、⌘Z 按一次输入事务退）。改成自定义
+   * 项转发到前端后，必须与 ⌘Z 落在**同一份** CM6 历史上。jsdom 没有原生文本撤销，所以这里
+   * 菜单能把正文退回去，就证明走的是 CM6 而不是 `execCommand`（后者在 jsdom 里是空操作）。
+   * ⌘Z 那半条已在真机验过（kb-07），两边同源即菜单与快捷键一致。
+   */
+  it('菜单「编辑 › 撤销/重做」走 CM6 历史栈，退得回也重做得来', async () => {
+    focusHost(0)
+    typeText('你好世界')
+    await flush()
+    expect(view().state.doc.toString()).toBe('你好世界')
+    await menu('edit.undo')
+    expect(view().state.doc.toString(), '菜单撤销没退回 CM6 历史里的上一步').toBe('')
+    await menu('edit.redo')
+    expect(view().state.doc.toString(), '菜单重做没把 CM6 历史里的那一步恢复').toBe('你好世界')
+  })
+
+  /**
+   * 焦点在对话框的普通输入框上时，菜单撤销/重做退的是**那个输入框**自己的内容（原生撤销），
+   * ⛔ 不能去动它背后那份文档——否则用户在改名/搜索框里点「撤销」会退掉正文。
+   * 这里用项目搜索面板的输入框当「别的可编辑控件」，它展开时焦点就落在 input 上。
+   */
+  it('对话框输入框聚焦时，菜单撤销/重做动的是输入框而不是背后的文档', async () => {
+    focusHost(0)
+    typeText('正文改动')
+    await flush()
+    const before = view().state.doc.toString()
+    await menu('edit.find_in_files')
+    expect(document.activeElement).toBe(findInput())
+    // jsdom 不实现 execCommand（WKWebView 有），先补一个桩再断言它被调用
+    const exec = vi.fn().mockReturnValue(true)
+    const prevExec = Reflect.get(document, 'execCommand')
+    document.execCommand = exec
+    try {
+      await menu('edit.undo')
+      expect(exec).toHaveBeenCalledWith('undo')
+      expect(view().state.doc.toString(), '输入框聚焦时菜单撤销不该动背后的文档').toBe(before)
+      await menu('edit.redo')
+      expect(exec).toHaveBeenCalledWith('redo')
+      expect(view().state.doc.toString()).toBe(before)
+    } finally {
+      document.execCommand = prevExec
+    }
+  })
+
   it('Mod+Shift+H 一步落到替换模式，而连按第二次不许把那一排收掉', async () => {
     press('H', { ...modInit(), shiftKey: true })
     await flush()
@@ -2494,12 +2543,12 @@ describe('全局替换接线（M2-D）', () => {
     await flush()
 
     expect(container.querySelector('.find-replace')).toBeNull()
-    expect(headButtonTitles()).toEqual(['替换', '.*', 'Aa', 'ab', '搜索', '⌫', '×'])
+    expect(headButtonTitles()).toEqual(['替换', '.*', 'Aa', 'ab', '搜索', '清掉结果，搜索词留着', '收起面板'])
     findMode().click()
     await flush()
 
     expect(container.querySelector('.find-replace')).not.toBeNull()
-    expect(headButtonTitles()).toEqual(['替换', '.*', 'Aa', 'ab', '预览', '⌫', '×'])
+    expect(headButtonTitles()).toEqual(['替换', '.*', 'Aa', 'ab', '预览', '清掉结果，搜索词留着', '收起面板'])
     // `.main` 的孩子没变：多出来的那一排住在面板里面，不是 grid 的新行。
     // 面板高度是硬约束（styles.css 的 `.find-panel`），所以这一排只能从 240px 里扣
     expect([...container.querySelector('.main')!.children].map((el) => el.className)).toEqual([
@@ -3608,56 +3657,63 @@ describe('Markdown 预览接线（M3-A-3）', () => {
     expect(row.style.getPropertyValue('--preview-width')).toBe('')
   })
 
-  it('Markdown 工具栏默认就在；点 × 关掉落盘，菜单能再打开并落回 true', async () => {
+  it('Markdown 工具栏默认就在；更多里「隐藏工具栏」关掉落盘，菜单能再打开并落回 true', async () => {
     const toolbar = () => container.querySelector('.md-toolbar')
     expect(toolbar()).not.toBeNull()
 
-    container.querySelector<HTMLButtonElement>('.md-toolbar-toggle-btn')!.click()
+    // P0 重排：隐藏入口收进「更多」菜单，主行不再摆一个 ×
+    container.querySelector<HTMLButtonElement>('.md-toolbar-more')!.click()
+    const hide = [...document.querySelectorAll<HTMLButtonElement>('.tree-menu-item')].find(
+      (b) => b.textContent === '隐藏工具栏',
+    )!
+    hide.click()
     await settle()
     expect(toolbar()).toBeNull()
     // 🔴 关掉是**偏好**：写穿到用户全局层，重启仍按上次选择
     expect(settingsCmd.saved.at(-1)).toMatchObject({ markdownToolbar: false })
 
-    // 菜单那一项与 × 改的是同一个值（`view.toggle_md_toolbar`）
+    // 菜单那一项与「隐藏工具栏」改的是同一个值（`view.toggle_md_toolbar`）
     await menu('view.toggle_md_toolbar')
     await settle()
     expect(toolbar()).not.toBeNull()
     expect(settingsCmd.saved.at(-1)).toMatchObject({ markdownToolbar: true })
   })
 
-  it('工具栏的「预览 / 编辑」：只预览时藏起编辑区并禁用格式按钮，再点回并排', async () => {
+  it('工具栏的三态单选组：只预览时藏起编辑区并禁用写入动作，点「并排」回去', async () => {
     // 工具栏默认就开着（上一条钉了），这里直接用它
-    const modeBtn = () => {
-      const el = container.querySelector<HTMLButtonElement>('.md-toolbar-mode')
-      if (!el) throw new Error('工具栏上没有「预览 / 编辑」按钮')
+    const radio = (label: string) => {
+      const el = [...container.querySelectorAll<HTMLButtonElement>('.md-mode-btn')].find((b) => b.textContent === label)
+      if (!el) throw new Error(`单选组里没有「${label}」`)
       return el
     }
-    const formatBtns = () => [...container.querySelectorAll<HTMLButtonElement>('.md-toolbar-btn:not(.md-toolbar-mode)')]
+    // 写入动作 = 左侧那一排除「更多」以外的按钮（更多里还有「隐藏工具栏」，它不受阅读模式牵连）
+    const formatBtns = () =>
+      [...container.querySelectorAll<HTMLButtonElement>('.md-toolbar-buttons .md-toolbar-btn')].filter(
+        (b) => b.getAttribute('aria-label') !== '更多',
+      )
 
-    expect(modeBtn().textContent).toBe('预览')
-    expect(modeBtn().disabled).toBe(false)
+    expect(radio('编辑').getAttribute('aria-checked')).toBe('true')
     expect(formatBtns().length).toBeGreaterThan(0)
     expect(formatBtns().every((b) => !b.disabled)).toBe(true)
 
-    modeBtn().click()
+    radio('预览').click()
     await settle()
 
     // 🔴 是藏不是卸载：预览读的是这块编辑器自己的 CM6 view，卸了预览就空了
     expect(container.querySelector('.body')!.classList.contains('preview-only')).toBe(true)
     expect(hosts()).toHaveLength(1)
     expect(container.querySelectorAll('.cm-editor')).toHaveLength(1)
-    expect(modeBtn().textContent).toBe('编辑')
-    expect(modeBtn().getAttribute('aria-pressed')).toBe('true')
-    // 格式按钮会改一块看不见的 buffer，一律按不动
+    expect(radio('预览').getAttribute('aria-checked')).toBe('true')
+    // 写入动作会改一块看不见的 buffer，一律按不动
     expect(formatBtns().every((b) => b.disabled)).toBe(true)
     // 编辑区藏起来之后没有可拖的两侧，把手跟着退场
     expect(container.querySelector('.md-preview-resize')).toBeNull()
 
-    modeBtn().click()
+    radio('并排').click()
     await settle()
 
     expect(container.querySelector('.body')!.classList.contains('preview-only')).toBe(false)
-    expect(modeBtn().textContent).toBe('预览')
+    expect(radio('并排').getAttribute('aria-checked')).toBe('true')
     expect(formatBtns().every((b) => !b.disabled)).toBe(true)
     expect(container.querySelector('.md-preview-resize')).not.toBeNull()
   })
@@ -3697,13 +3753,10 @@ describe('Markdown 预览接线（M3-A-3）', () => {
     expect(previewNote()).toBe('TypeScript 还没有预览')
     expect(previewBody()).toBe('')
 
-    // 工具栏上那个「预览 / 编辑」开关也得认这一条：没有预览可切时就该按不动，
-    // 否则点下去只会把编辑区藏掉、留一块「TypeScript 还没有预览」的死胡同。
-    // 工具栏默认就开着，不必先切出来
-    const modeBtn = container.querySelector<HTMLButtonElement>('.md-toolbar-mode')
-    expect(modeBtn).not.toBeNull()
-    expect(modeBtn!.disabled).toBe(true)
-    expect(modeBtn!.title).toBe('这个文件没有 Markdown 预览')
+    // P0 门控：没有预览的文档整条 Markdown 工具栏不出现——格式动作对着一块
+    // 「TypeScript 还没有预览」的面板没有意义，留着只会占一行高度。
+    // 用户开关（markdownToolbar）不被改动，切回 Markdown 它还在
+    expect(container.querySelector('.md-toolbar')).toBeNull()
   })
 
   it('换标签立刻重渲染：正文换了，而那块 CM6 实例是同一个', async () => {

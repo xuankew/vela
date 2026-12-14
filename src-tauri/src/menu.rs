@@ -38,8 +38,14 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "编辑",
         true,
         &[
-            &PredefinedMenuItem::undo(app, None)?,
-            &PredefinedMenuItem::redo(app, None)?,
+            // 🔴 撤销/重做不用 `PredefinedMenuItem`：那两条走 macOS responder chain 的
+            // `undo:`，落到 WKWebView 自己的原生文本撤销栈，与 CM6 的 history 是**两套**
+            // （粒度也不同：原生按词退，CM6 按一次输入事务退）。改成自定义项转发到前端，
+            // 与 ⌘Z 共用 CM6 那一份历史。⛔ 不带 accelerator：原生 accelerator 会在按键
+            // 到达 webview 前吃掉它（同 `file.export_pdf` 那条注释），不带键 ⌘Z 才能照旧
+            // 落进 CM6（编辑区聚焦时）或输入框自己的原生撤销（对话框聚焦时）
+            &MenuItem::with_id(app, "edit.undo", "撤销", true, Option::<&str>::None)?,
+            &MenuItem::with_id(app, "edit.redo", "重做", true, Option::<&str>::None)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,

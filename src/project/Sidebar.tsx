@@ -1,6 +1,8 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { iconForPath } from '../editor/language'
 import type { GithubSync } from '../github/store'
+import { IconButton } from '../ui/IconButton'
+import { IcoChevronDown, IcoPlus, IcoRefresh, IcoX } from '../ui/icons'
 import { visibleWindow } from '../ui/virtual'
 import type { WereadSync } from '../weread/store'
 import { TreeGlyphIcon } from './icons'
@@ -396,20 +398,27 @@ export function Sidebar(props: SidebarProps) {
             {headLabel()}
           </span>
           {/* 三个动作按「加 / 重读 / 全关」排：加是最常用的那个，全关排在最右边
-              与 macOS 的习惯一致，也离「＋」最远——一次误点不该直接把整个工作区关掉 */}
-          <button
+              与 macOS 的习惯一致，也离「添加」最远——一次误点不该直接把整个工作区关掉。
+              P0：控件字符（+ ↻ ×）换成统一 SVG，title 与动作一字不动 */}
+          <IconButton
+            compact
             class="sidebar-act"
-            title="添加文件夹到工作区…（可以一次多选）"
+            label="添加文件夹到工作区…（可以一次多选）"
             onClick={() => void tree.addViaDialog()}
           >
-            +
-          </button>
-          <button class="sidebar-act" title="重新读取所有摊开的层" onClick={() => void tree.refresh()}>
-            ↻
-          </button>
-          <button class="sidebar-act" title="关闭所有文件夹（不动已打开的标签）" onClick={() => tree.close()}>
-            ×
-          </button>
+            <IcoPlus size={14} />
+          </IconButton>
+          <IconButton compact class="sidebar-act" label="重新读取所有摊开的层" onClick={() => void tree.refresh()}>
+            <IcoRefresh size={14} />
+          </IconButton>
+          <IconButton
+            compact
+            class="sidebar-act"
+            label="关闭所有文件夹（不动已打开的标签）"
+            onClick={() => tree.close()}
+          >
+            <IcoX size={14} />
+          </IconButton>
         </Show>
       </div>
 
@@ -452,7 +461,13 @@ export function Sidebar(props: SidebarProps) {
                     onClick={() => onRowClick(row)}
                     onContextMenu={(e) => onRowContextMenu(e, row)}
                   >
-                    <span class="tree-twisty">{row.isDir ? (row.expanded ? '▾' : '▸') : ''}</span>
+                    {/* 摊开朝下、收起朝右：同一枚 chevron 转 -90°，不画两枚图形。
+                        文件行留空占位，缩进对齐不变 */}
+                    <span class="tree-twisty">
+                      <Show when={row.isDir}>
+                        <IcoChevronDown size={10} class={row.expanded ? undefined : 'closed'} />
+                      </Show>
+                    </span>
                     {/* 图形紧跟箭头、名字在它右边。目录一律 folder 而**不看名字**：
                         `iconForPath` 只按路径猜，而 `row.isDir` 是磁盘上问回来的真话 */}
                     <TreeGlyphIcon glyph={row.isDir ? 'folder' : iconForPath(row.path)} />

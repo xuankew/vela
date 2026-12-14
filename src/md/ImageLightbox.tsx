@@ -47,6 +47,7 @@
  * 「挂载即把焦点收进来」那一句，没有 Tab 陷阱。⛔ 别照着这一层去推断那四个也守住了
  */
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { IcoX } from '../ui/icons'
 import type { ZoomTarget } from './imageActions'
 
 export interface ImageLightboxProps {
@@ -141,7 +142,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
             title="关闭大图（Esc）"
             aria-label="关闭大图"
           >
-            ×
+            <IcoX size={16} />
           </button>
         </div>
       </div>

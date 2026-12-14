@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { describeTreeError, revealFile } from '../ipc/project'
 import { TreeMenu, type ContextMenuItem } from '../project/TreeMenu'
+import { IcoFilePlus, IcoX } from '../ui/icons'
 import { MAX_PANES, type Workspace } from './workspace'
 import { UNTITLED_LABEL } from './document'
 
@@ -368,11 +369,15 @@ export function TabStrip(props: TabStripProps) {
                 「脏了显示点、悬停时 × 把点换掉」——一格装两个信号，悬停时标签宽度不跳 */}
             <span class="tab-slot">
               <Show when={tab.doc.dirty()}>
-                <span class="tab-dot">●</span>
+                {/* ● 保留字符（它是状态点不是控件），但读屏要读出「未保存」而不是「黑圆」 */}
+                <span class="tab-dot" role="img" aria-label="未保存">
+                  ●
+                </span>
               </Show>
               <button
                 class="tab-close"
                 title="关闭标签"
+                aria-label="关闭标签"
                 onClick={(e) => {
                   // 点子元素不等于点标签。眼下不拦也没事——`activateTab` 对已关闭的 id 是空操作，
                   // 但等它以后有了「id 不存在就新建」之类的行为，漏掉这行就会变成 bug。
@@ -380,14 +385,14 @@ export function TabStrip(props: TabStripProps) {
                   void ws.closeTab(tab.id)
                 }}
               >
-                ×
+                <IcoX size={12} />
               </button>
             </span>
           </div>
         )}
       </For>
-      <button class="tab-new" title="新建标签（Mod+N）" onClick={() => ws.newTab(props.paneId)}>
-        +
+      <button class="tab-new" title="新建标签（Mod+N）" aria-label="新建标签" onClick={() => ws.newTab(props.paneId)}>
+        <IcoFilePlus size={14} />
       </button>
 
       <Show when={menu()}>

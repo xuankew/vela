@@ -1,4 +1,5 @@
-import { createSignal, onMount, Show } from 'solid-js'
+import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 
 export interface NameDialogProps {
   /** 一句话说清「在改什么」，例如 `在「src」里新建文件` */
@@ -35,6 +36,8 @@ export interface NameDialogProps {
  */
 export function NameDialog(props: NameDialogProps) {
   let input: HTMLInputElement | undefined
+  let modalEl: HTMLDivElement | undefined
+  onCleanup(captureFocusOwner())
 
   const [name, setName] = createSignal(props.initialValue)
   /** 提交在飞的时候不许再提交一次：双击回车会变成两次 `create_entry`，第二次撞上 already_exists */
@@ -73,6 +76,7 @@ export function NameDialog(props: NameDialogProps) {
     <div
       class="modal-backdrop"
       onKeyDown={(e) => {
+        trapTab(e, modalEl)
         // 与 DiscardDialog 同一条规矩：Escape 只在这个对话框自己的子树里生效，不进命令中心
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -80,7 +84,7 @@ export function NameDialog(props: NameDialogProps) {
         }
       }}
     >
-      <div class="modal" role="dialog" aria-modal="true" aria-label={props.title}>
+      <div class="modal" ref={modalEl} role="dialog" aria-modal="true" aria-label={props.title}>
         <p class="modal-title">{props.title}</p>
         <input
           class="modal-input"

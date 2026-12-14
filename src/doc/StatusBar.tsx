@@ -1,5 +1,17 @@
-import { createResource, For, onCleanup, Show, type Accessor } from 'solid-js'
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  type Accessor,
+  type JSX,
+} from 'solid-js'
 import { languageFor } from '../editor/language'
+import { IcoMore, IcoPanelLeft } from '../ui/icons'
+import { middleEllipsis } from '../ui/ellipsis'
 import {
   ENCODING_CHOICES,
   ENCODING_IDS,
@@ -46,7 +58,8 @@ const SAVE = 'save:'
  * 🔴 是**文字**而不是「分支」那个记号（U+2387 ⎇），量过的：拿这一排真实的字体栈
  * （`"LXGW WenKai Screen", -apple-system, sans-serif`）在 canvas 上量，U+2387 的宽度
  * 与一个**未分配码位**完全相同（都是 11px，正好等于字号），也就是主字体里没有这个字形、
- * 只能赌系统回退；作为对照，侧边栏那格的 `▥` 量出来是 9.51px，是个真字形。
+ * 只能赌系统回退；侧边栏那格原先的 `▥` 虽是真字形，P0 起也换成了统一 SVG
+ * （`ui/icons.tsx` 的 IcoPanelLeft）——控件图形不再赌字体。
  * 赌输的表现是画出一个方框，而在 11px 上方框看起来像是**渲染坏了**，不像是一个记号。
  *
  * 两个汉字的代价量出来是 22px，换来的东西在这一排里本来就不算稀客：`行 1，列 1`、
@@ -103,6 +116,69 @@ export function StatusBar(props: StatusBarProps) {
   const rootList = props.roots
   const doc = () => ws.activeTab().doc
   const m = () => ws.metrics()
+
+  /**
+   * 窄窗收纳（docs/vela-ux.md P1）：低于 640px 时把缩进/编码/换行符/语言/计数/分支
+   * 收进「更多」浮层，**编码与换行符在浮层里仍是同一份可写下拉**——收的是位置不是能力。
+   * 侧栏开关、文件名、行列、选区与只读分片的字节数/真实行数留在条上。
+   * 量法与 MarkdownToolbar 同一条：ResizeObserver，没有就退回 window resize；
+   * 量不到宽度（jsdom 里 clientWidth 恒 0）按宽窗画，测试默认走宽窗那套断言。
+   */
+  let barEl: HTMLElement | undefined
+  let moreRoot: HTMLSpanElement | undefined
+  let moreBtn: HTMLButtonElement | undefined
+  let popEl: HTMLDivElement | undefined
+  const [width, setWidth] = createSignal(0)
+  const [moreOpen, setMoreOpen] = createSignal(false)
+  const narrow = () => width() > 0 && width() < 640
+
+  onMount(() => {
+    const measure = () => setWidth(barEl?.clientWidth ?? 0)
+    measure()
+    if (typeof ResizeObserver !== 'undefined' && barEl) {
+      const ro = new ResizeObserver(measure)
+      ro.observe(barEl)
+      onCleanup(() => ro.disconnect())
+    } else {
+      window.addEventListener('resize', measure)
+      onCleanup(() => window.removeEventListener('resize', measure))
+    }
+  })
+
+  function closeMore(returnFocus: boolean): void {
+    setMoreOpen(false)
+    if (returnFocus) moreBtn?.focus()
+  }
+
+  createEffect(() => {
+    // 拉宽窗口时浮层跟着收掉：它锚在「更多」按钮上，按钮没了浮层不能悬空
+    if (!narrow()) setMoreOpen(false)
+  })
+
+  createEffect(() => {
+    if (!moreOpen()) return
+    // 打开就够得着：有下拉先聚焦下拉，只读浮层聚焦容器自己（Esc 随手可按）
+    const first = popEl?.querySelector<HTMLSelectElement>('select') ?? popEl
+    first?.focus()
+    const onDocDown = (e: PointerEvent): void => {
+      const target = e.target as Node | null
+      if (moreRoot && target && !moreRoot.contains(target)) closeMore(false)
+    }
+    // 延迟一帧再挂：打开那一下的 pointerdown 就是点按钮本身（与 AppearancePopover 同一条）
+    const id = window.setTimeout(() => document.addEventListener('pointerdown', onDocDown), 0)
+    onCleanup(() => {
+      window.clearTimeout(id)
+      document.removeEventListener('pointerdown', onDocDown)
+    })
+  })
+
+  function onMoreKeyDown(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      closeMore(true)
+    }
+  }
 
   /**
    * 「当前分支」那一格的数据。
@@ -191,6 +267,48 @@ export function StatusBar(props: StatusBarProps) {
   /** 当前保存格式在下拉里对应的那一项。`reopen:` 那组永远不会是选中态 */
   const saveChoice = () => `${SAVE}${encodingChoiceId(doc().format())}`
 
+  /**
+   * 编码与换行符两枚下拉只写一份：宽窗在条上、窄窗在「更多」浮层里，
+   * 渲染的是同一个函数。两份 JSX 的话，改了一处忘了另一处，窄窗用户拨的就是旧接线。
+   */
+  function encodingSelect(): JSX.Element {
+    return (
+      <select
+        value={saveChoice()}
+        disabled={doc().busy()}
+        onChange={(e) => pickEncoding(e.currentTarget.value, e.currentTarget)}
+      >
+        <optgroup label="以…保存">
+          {ENCODING_CHOICES.map((c) => (
+            <option value={`${SAVE}${encodingChoiceId(c)}`}>{c.label}</option>
+          ))}
+        </optgroup>
+        {/* 无名文档磁盘上没有字节，「重新打开」无从谈起 */}
+        <Show when={doc().path()}>
+          <optgroup label="以…重新打开">
+            {ENCODING_IDS.map((id) => (
+              <option value={`${REOPEN}${id}`}>{ENCODING_LABELS[id]}</option>
+            ))}
+          </optgroup>
+        </Show>
+      </select>
+    )
+  }
+
+  function eolSelect(): JSX.Element {
+    return (
+      <select
+        value={doc().format().eol}
+        disabled={doc().busy()}
+        onChange={(e) => doc().changeFormat({ eol: e.currentTarget.value as LineEndingId })}
+      >
+        {LINE_ENDING_IDS.map((id) => (
+          <option value={id}>{LINE_ENDING_LABELS[id]}</option>
+        ))}
+      </select>
+    )
+  }
+
   function pickEncoding(value: string, select: HTMLSelectElement) {
     // 先拨回去再看要干什么。「重新打开」是一次性动作不是一个状态，而它在**拒绝执行**
     // （有未保存的改动）或失败时不会改 `format()`，于是没有任何重渲染会把下拉复位——
@@ -205,7 +323,7 @@ export function StatusBar(props: StatusBarProps) {
   }
 
   return (
-    <footer class="statusbar">
+    <footer class="statusbar" ref={barEl}>
       {/* 侧边栏的开关（左下角）。放在这里是因为**它是唯一一处看得见的位置**：
           侧边栏收起时整栏不渲染（`App.tsx` 的 `<Show when={sidebarVisible()}>`），
           栏头里那三个动作也就跟着没了，于是想把它打开只剩原生菜单（View → 切换侧边栏，`⌘B` / `Ctrl+B`）一条路——
@@ -221,16 +339,17 @@ export function StatusBar(props: StatusBarProps) {
           <button
             class="status-side"
             aria-pressed={side().open()}
+            aria-label={side().open() ? '隐藏侧边栏' : '打开侧边栏'}
             title={side().open() ? '隐藏侧边栏' : '打开侧边栏（项目文件树）'}
             onClick={side().toggle}
           >
-            ▥
+            <IcoPanelLeft size={14} />
           </button>
         )}
       </Show>
 
       <span class="status-cell status-path" title={doc().path() ?? UNTITLED_LABEL}>
-        {doc().busy() ? '读写中…' : `${doc().dirty() ? '● ' : ''}${doc().name()}`}
+        {doc().busy() ? '读写中…' : `${doc().dirty() ? '● ' : ''}${middleEllipsis(doc().name(), 48)}`}
       </span>
 
       {/* 🔴 分片标签走**完全不同**的一排，不是在原来那排上改几个数。
@@ -262,47 +381,24 @@ export function StatusBar(props: StatusBarProps) {
 
         <span class="status-spacer" />
 
-        <span class="status-cell" title="缩进">
-          {m().indent}
-        </span>
-        <label class="status-cell status-pick" title="编码">
-          <select
-            value={saveChoice()}
-            disabled={doc().busy()}
-            onChange={(e) => pickEncoding(e.currentTarget.value, e.currentTarget)}
-          >
-            <optgroup label="以…保存">
-              {ENCODING_CHOICES.map((c) => (
-                <option value={`${SAVE}${encodingChoiceId(c)}`}>{c.label}</option>
-              ))}
-            </optgroup>
-            {/* 无名文档磁盘上没有字节，「重新打开」无从谈起 */}
-            <Show when={doc().path()}>
-              <optgroup label="以…重新打开">
-                {ENCODING_IDS.map((id) => (
-                  <option value={`${REOPEN}${id}`}>{ENCODING_LABELS[id]}</option>
-                ))}
-              </optgroup>
-            </Show>
-          </select>
-        </label>
-        <label class="status-cell status-pick" title="换行符">
-          <select
-            value={doc().format().eol}
-            disabled={doc().busy()}
-            onChange={(e) => doc().changeFormat({ eol: e.currentTarget.value as LineEndingId })}
-          >
-            {LINE_ENDING_IDS.map((id) => (
-              <option value={id}>{LINE_ENDING_LABELS[id]}</option>
-            ))}
-          </select>
-        </label>
-        <span class="status-cell" title="语言">
-          {languageFor(doc().path()).label}
-        </span>
-        <span class="status-cell" title="全文行数与字符数">
-          {m().lines.toLocaleString()} 行 · {m().chars.toLocaleString()} 字符
-        </span>
+        {/* 低频格子：窄窗收进「更多」浮层（编码/换行符在浮层里仍可改） */}
+        <Show when={!narrow()}>
+          <span class="status-cell" title="缩进">
+            {m().indent}
+          </span>
+          <label class="status-cell status-pick" title="编码">
+            {encodingSelect()}
+          </label>
+          <label class="status-cell status-pick" title="换行符">
+            {eolSelect()}
+          </label>
+          <span class="status-cell" title="语言">
+            {languageFor(doc().path()).label}
+          </span>
+          <span class="status-cell" title="全文行数与字符数">
+            {m().lines.toLocaleString()} 行 · {m().chars.toLocaleString()} 字符
+          </span>
+        </Show>
       </Show>
 
       {/* 两个 `<Show>` 而不是一个带 `fallback` 的：`fallback` 里要塞四十行 JSX，
@@ -322,14 +418,16 @@ export function StatusBar(props: StatusBarProps) {
             </span>
             {/* 编码与换行符只读地报出来。⚠️ 换行符那一个只从头部 256 KiB 判出来
                 （见 `ipc/shard.ts` 的 `ShardHeader.eol`），一个 CRLF 与 LF 混着的文件
-                会报成前 256 KiB 里那一种——所以 title 里说清楚 */}
-            <span class="status-cell" title="探测出来的编码。只读，不能改">
-              {ENCODING_LABELS[shard().header.encoding]}
-              {shard().header.bom ? ' BOM' : ''}
-            </span>
-            <span class="status-cell" title="换行符，只从文件头部那一段判出来">
-              {LINE_ENDING_LABELS[shard().header.eol]}
-            </span>
+                会报成前 256 KiB 里那一种——所以 title 里说清楚。窄窗收进「更多」 */}
+            <Show when={!narrow()}>
+              <span class="status-cell" title="探测出来的编码。只读，不能改">
+                {ENCODING_LABELS[shard().header.encoding]}
+                {shard().header.bom ? ' BOM' : ''}
+              </span>
+              <span class="status-cell" title="换行符，只从文件头部那一段判出来">
+                {LINE_ENDING_LABELS[shard().header.eol]}
+              </span>
+            </Show>
           </>
         )}
       </Show>
@@ -340,13 +438,92 @@ export function StatusBar(props: StatusBarProps) {
           「我在哪个仓库的哪个分支上看这个 100MB 的日志」的坐标。
           放在最后还有一个副作用是白拿的：`.status-cell:last-child` 不给右边框，
           于是它自己贴着窗口边缘，而它左边那一格的边框正好成了两者之间的分隔线 */}
-      <For each={gitCells()}>
-        {(cell) => (
-          <span class="status-cell status-git" title={cell.title}>
-            {cell.text}
-          </span>
-        )}
-      </For>
+      <Show when={!narrow()}>
+        <For each={gitCells()}>
+          {(cell) => (
+            <span class="status-cell status-git" title={cell.title}>
+              {cell.text}
+            </span>
+          )}
+        </For>
+      </Show>
+
+      {/* 窄窗的「更多」：低频读数与两枚可写下拉都在这块锚定浮层里。
+          不是模态——改编码时正文还露着，与 AppearancePopover 同一条取舍 */}
+      <Show when={narrow()}>
+        <span class="status-more" ref={moreRoot}>
+          <button
+            class="status-side status-more-btn"
+            ref={moreBtn}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen()}
+            aria-label="更多信息：缩进、编码、换行符、语言、计数与分支"
+            title="更多信息（缩进 / 编码 / 换行符 / 语言 / 计数 / 分支）"
+            onClick={() => setMoreOpen((v) => !v)}
+          >
+            <IcoMore size={14} />
+          </button>
+          <Show when={moreOpen()}>
+            <div
+              class="status-more-pop"
+              ref={popEl}
+              role="dialog"
+              aria-label="状态栏更多信息"
+              tabIndex={-1}
+              onKeyDown={onMoreKeyDown}
+            >
+              <Show when={doc().shard() === null}>
+                <div class="status-more-row">
+                  <span class="status-more-label">缩进</span>
+                  <span>{m().indent}</span>
+                </div>
+                <label class="status-more-row">
+                  <span class="status-more-label">编码</span>
+                  {encodingSelect()}
+                </label>
+                <label class="status-more-row">
+                  <span class="status-more-label">换行符</span>
+                  {eolSelect()}
+                </label>
+                <div class="status-more-row">
+                  <span class="status-more-label">语言</span>
+                  <span>{languageFor(doc().path()).label}</span>
+                </div>
+                <div class="status-more-row">
+                  <span class="status-more-label">计数</span>
+                  <span>
+                    {m().lines.toLocaleString()} 行 · {m().chars.toLocaleString()} 字符
+                  </span>
+                </div>
+              </Show>
+              <Show when={doc().shard()}>
+                {(shard) => (
+                  <>
+                    <div class="status-more-row">
+                      <span class="status-more-label">编码</span>
+                      <span>
+                        {ENCODING_LABELS[shard().header.encoding]}
+                        {shard().header.bom ? ' BOM' : ''}（只读）
+                      </span>
+                    </div>
+                    <div class="status-more-row">
+                      <span class="status-more-label">换行符</span>
+                      <span>{LINE_ENDING_LABELS[shard().header.eol]}（头部探测）</span>
+                    </div>
+                  </>
+                )}
+              </Show>
+              <For each={gitCells()}>
+                {(cell) => (
+                  <div class="status-more-row" title={cell.title}>
+                    <span>{cell.text}</span>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+        </span>
+      </Show>
     </footer>
   )
 }

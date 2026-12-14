@@ -1,4 +1,5 @@
-import { onMount, Show } from 'solid-js'
+import { onCleanup, onMount, Show } from 'solid-js'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import type { ConfirmApply } from './store'
 
 export interface ReplaceConfirmProps {
@@ -38,6 +39,8 @@ export interface ReplaceConfirmProps {
  */
 export function ReplaceConfirm(props: ReplaceConfirmProps) {
   let cancelButton!: HTMLButtonElement
+  let modalEl: HTMLDivElement | undefined
+  onCleanup(captureFocusOwner())
 
   // 默认焦点落在安全的那一个上：「什么都不看直接按回车」= 取消，不是改磁盘
   onMount(() => cancelButton.focus())
@@ -51,6 +54,7 @@ export function ReplaceConfirm(props: ReplaceConfirmProps) {
     <div
       class="modal-backdrop"
       onKeyDown={(e) => {
+        trapTab(e, modalEl)
         // 与 DiscardDialog / NameDialog 同一条规矩：Escape 只在这个对话框自己的子树里生效，
         // 不注册进命令中心（见 commands/builtins.ts 里「绑 Escape 的命令一律不注册」那条）
         if (e.key === 'Escape') {
@@ -59,7 +63,7 @@ export function ReplaceConfirm(props: ReplaceConfirmProps) {
         }
       }}
     >
-      <div class="modal" role="alertdialog" aria-modal="true" aria-label={title()}>
+      <div class="modal" ref={modalEl} role="alertdialog" aria-modal="true" aria-label={title()}>
         <p class="modal-title">{title()}</p>
 
         <p class="modal-body">

@@ -158,6 +158,14 @@ export function QuickOpen(props: QuickOpenProps) {
           placeholder={goto.kind() === 'project' ? '按名字或路径找最近项目…' : '按名字找文件…（:42 跳行，@ 列符号）'}
           aria-label={goto.kind() === 'project' ? '最近项目' : '跳转'}
           aria-controls="palette-list"
+          // 焦点留在输入框，读屏靠这一句知道 ↑↓ 停在哪个候选上。
+          // 虚拟窗口只渲染视口附近那几行：选中行滚出渲染窗时不指（指一个不存在的 id
+          // 比不指更糟——读屏会播报「无效引用」而不是保持安静）
+          aria-activedescendant={
+            goto.selected() >= win().start && goto.selected() < win().start + shown().length
+              ? `palette-row-${goto.selected()}`
+              : undefined
+          }
           spellcheck={false}
           autocomplete="off"
           autocorrect="off"
@@ -189,6 +197,7 @@ export function QuickOpen(props: QuickOpenProps) {
                   return (
                     <div
                       class="palette-row"
+                      id={`palette-row-${at()}`}
                       classList={{ selected: goto.selected() === at(), symbol: row.indent > 0 }}
                       style={{ 'padding-left': `${pad}px` }}
                       role="option"

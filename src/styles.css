@@ -46,18 +46,25 @@
    （菜单/模态/浮层/按钮/hover 行）。暗色里亮度序是 alt < bg < panel，亮色里 alt < panel < bg，
    但「hover 行(panel) 相对它所在的壳(alt) 更亮」这条关系两边一致，所以 hover 都看得见。 */
 :root {
-  /* 暗色（默认） */
-  --vela-bg: #1a1b26;
-  --vela-bg-alt: #16161e;
-  --vela-bg-panel: #24283b;
-  --vela-fg: #c0caf5;
-  --vela-fg-dim: #565f89;
-  --vela-border: #3b4261;
+  /* 暗色（默认）。色值来自 docs/vela-ux.md 的 P0 颜色表：
+     正文对比 ≥ 4.5，关键图形/焦点 ≥ 3；fg-dim 不再低到读不清（旧 #565f89 只有 ~2.9）。 */
+  --vela-bg: #1d202a;
+  --vela-bg-alt: #181b24;
+  --vela-bg-panel: #282d39;
+  --vela-fg: #e1e6f1;
+  --vela-fg-dim: #a3adc2;
+  --vela-border: #343a48;
   /* 缩进引导线。刻意比 border 更暗：引导线是背景纹理，不该跟面板边框抢视觉层级。
-     用固定 hex 而不是半透明色——主题变量都是实色，而且现在没有视觉验证通道，
-     半透明叠在不同背景上的实际结果我没法自动确认。 */
-  --vela-guide: #262a3d;
-  --vela-accent: #7aa2f7;
+     用固定 hex 而不是半透明色——主题变量都是实色，半透明叠在不同背景上的
+     实际结果没法逐主题自动确认。 */
+  --vela-guide: #2a3040;
+  --vela-accent: #8cb4ff;
+  /* 选中行/选中项的底色：从本主题 accent 的色相派生，不跨主题借蓝 */
+  --vela-selected: #293958;
+  /* 压在 accent 实底上的文字（主按钮、分段控件选中项） */
+  --vela-on-accent: #101b30;
+  /* 成功语义作为**文字**时的颜色（任务计数、完成提示），比 ok 更贴正文可读性 */
+  --vela-success-text: #79d6af;
   --vela-ok: #9ece6a;
   --vela-warn: #e0af68;
   --vela-bad: #f7768e;
@@ -71,39 +78,41 @@
   /* 编辑器语法高亮的 token 配色（暗色 = Tokyo Night 原值，与主题系统接入前逐字一致）。
      消费方是 `src/editor/setup.ts` 的 `tokenHighlight`，它只写 `var(--tok-…)`。
      ⚠️ 标识符（variableName）不在这里——它直接吃 `--vela-fg`，见下面亮色那一段的说明 */
-  --tok-heading: #7aa2f7;
+  --tok-heading: #8cb4ff;
   --tok-link: #7dcfff;
   --tok-url: #9ece6a;
   --tok-mono: #bb9af7;
-  --tok-quote: #565f89;
+  --tok-quote: #8b93a8;
   --tok-keyword: #bb9af7;
   --tok-operator: #89ddff;
   --tok-string: #9ece6a;
   --tok-number: #ff9e64;
-  --tok-comment: #565f89;
-  --tok-function: #7aa2f7;
+  --tok-comment: #8b93a8;
+  --tok-function: #8cb4ff;
   --tok-type: #2ac3de;
   --tok-property: #73daca;
   --tok-list: #e0af68;
-  --tok-dim: #565f89;
+  --tok-dim: #8b93a8;
 
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  /* 亮色。文字与语义色都在 Day 配色基础上压深一档：正文要长时间读，
-     `--vela-fg` 用近黑的冷灰而不是 Day 那个偏蓝的 #3760bf；ok/warn/bad 也从
-     Day 的亮色压深，好让它们在浅底上作为**文字**（提示条、错误行）仍有足够对比度。
+  /* 亮色。色值来自 docs/vela-ux.md 的 P0 颜色表：正文底纯白，
+     壳与浮起面用冷灰分层；ok/warn/bad 压深到在浅底上作为**文字**仍够对比。
      guide 反过来比 border 更**浅**：暗色里「更暗 = 更弱」，亮色里「更浅 = 更弱」，
      两边都是让引导线退到纹理层。 */
-  --vela-bg: #f7f8fc;
-  --vela-bg-alt: #dfe3ee;
-  --vela-bg-panel: #eef1f8;
-  --vela-fg: #2f3549;
-  --vela-fg-dim: #7c849c;
-  --vela-border: #c5ccdd;
-  --vela-guide: #dbe0ea;
-  --vela-accent: #2e7de9;
+  --vela-bg: #ffffff;
+  --vela-bg-alt: #eff2f7;
+  --vela-bg-panel: #e6ebf3;
+  --vela-fg: #222b3a;
+  --vela-fg-dim: #515e74;
+  --vela-border: #d9dfe9;
+  --vela-guide: #e4e9f1;
+  --vela-accent: #2859b8;
+  --vela-selected: #c9dcff;
+  --vela-on-accent: #ffffff;
+  --vela-success-text: #14694f;
   --vela-ok: #4f7a28;
   --vela-warn: #96691a;
   --vela-bad: #d1415f;
@@ -121,10 +130,14 @@
   --vela-bg-alt: #21222c;
   --vela-bg-panel: #44475a;
   --vela-fg: #f8f8f2;
-  --vela-fg-dim: #6272a4;
+  /* 官方 comment 色 #6272a4 在这块底上只有 ~2.7，作为界面次要文字读不清，提亮一档 */
+  --vela-fg-dim: #aeb7dd;
   --vela-border: #44475a;
   --vela-guide: #3b3d4e;
   --vela-accent: #bd93f9;
+  --vela-selected: #3d3556;
+  --vela-on-accent: #201a33;
+  --vela-success-text: #50fa7b;
   --vela-ok: #50fa7b;
   --vela-warn: #ffb86c;
   --vela-bad: #ff5555;
@@ -139,10 +152,14 @@
   --vela-bg-alt: #272c36;
   --vela-bg-panel: #3b4252;
   --vela-fg: #d8dee9;
-  --vela-fg-dim: #616e88;
+  /* nord3 #616e88 作次要文字对比不足，取 nord3 与 nord4 之间偏亮的一档 */
+  --vela-fg-dim: #a0b0c8;
   --vela-border: #434c5e;
   --vela-guide: #363d4a;
   --vela-accent: #81a1c1;
+  --vela-selected: #3a4a61;
+  --vela-on-accent: #1c222b;
+  --vela-success-text: #a3be8c;
   --vela-ok: #a3be8c;
   --vela-warn: #ebcb8b;
   --vela-bad: #bf616a;
@@ -153,14 +170,21 @@
 /* ────────────── Solarized Dark 主题（MIT License）───────────────
    https://github.com/altercation/solarized */
 :root[data-theme='solarized'] {
+  /* 官方 base02/base01 作壳与浮起面时，base0 正文压在上面只有 ~4.1 / ~1.7。
+     这里把壳压得更暗、浮起面收进暗档、正文提亮到 base1 之上，
+     保住 alt < bg < panel 的亮度序，同时让正文/次要文字 everywhere ≥ 4.5。 */
   --vela-bg: #002b36;
-  --vela-bg-alt: #073642;
-  --vela-bg-panel: #586e75;
-  --vela-fg: #839496;
-  --vela-fg-dim: #657b83;
+  --vela-bg-alt: #05232c;
+  --vela-bg-panel: #0d3a47;
+  --vela-fg: #b2c2c4;
+  --vela-fg-dim: #93a1a1;
   --vela-border: #586e75;
-  --vela-guide: #475b62;
+  --vela-guide: #0a2f3a;
   --vela-accent: #268bd2;
+  --vela-selected: #0d4a63;
+  /* accent 亮度居中，白字和 base03 都不够 4.5，压到近黑才够 */
+  --vela-on-accent: #00141b;
+  --vela-success-text: #98ad00;
   --vela-ok: #859900;
   --vela-warn: #b58900;
   --vela-bad: #dc322f;
@@ -177,10 +201,15 @@
   --vela-bg-alt: #e6e9ef;
   --vela-bg-panel: #dce0e8;
   --vela-fg: #4c4f69;
-  --vela-fg-dim: #8c8fa1;
+  /* Latte overlay1 #8c8fa1 作次要文字只有 ~3.0，压深到 overlay2 之下 */
+  --vela-fg-dim: #5c5f74;
   --vela-border: #ccd0da;
   --vela-guide: #bcc0cc;
-  --vela-accent: #7287fd;
+  /* Latte 原蓝 #7287fd 在浅底上作图形只有 ~2.8，换官方 blue #1e66f5 */
+  --vela-accent: #1e66f5;
+  --vela-selected: #cdd6f8;
+  --vela-on-accent: #ffffff;
+  --vela-success-text: #1a7030;
   --vela-ok: #40a02b;
   --vela-warn: #df8e1d;
   --vela-bad: #d20f39;
@@ -202,10 +231,14 @@
   --vela-bg-alt: #ebdeb4;
   --vela-bg-panel: #e3d5aa;
   --vela-fg: #282828;
-  --vela-fg-dim: #a9a389;
+  /* 旧行号色 #a9a389 作次要文字只有 ~2.2，压深到暖灰褐 */
+  --vela-fg-dim: #5f5845;
   --vela-border: #d5c391;
   --vela-guide: #e6d8ac;
-  --vela-accent: #b57614;
+  --vela-accent: #96600c;
+  --vela-selected: #e5ca74;
+  --vela-on-accent: #fffdf5;
+  --vela-success-text: #3d6b35;
   --vela-ok: #5f8554;
   --vela-warn: #af861a;
   --vela-bad: #c32a30;
@@ -255,11 +288,11 @@
      让强调色有一处呼吸的余地，而不是整屏同一种蓝 */
   --vela-accent-2: #bb9af7;
 
-  --vela-accent-soft: rgb(122 162 247 / 16%);
-  --vela-accent-faint: rgb(122 162 247 / 9%);
-  --vela-hover: rgb(192 202 245 / 7%);
-  --vela-press: rgb(192 202 245 / 12%);
-  --vela-scrim: rgb(10 11 18 / 55%);
+  --vela-accent-soft: rgb(140 180 255 / 16%);
+  --vela-accent-faint: rgb(140 180 255 / 9%);
+  --vela-hover: rgb(225 230 241 / 7%);
+  --vela-press: rgb(225 230 241 / 12%);
+  --vela-scrim: rgb(16 18 26 / 55%);
 
   --vela-radius-s: 6px;
   --vela-radius-m: 10px;
@@ -385,6 +418,59 @@ body {
   box-shadow: none;
 }
 
+/* ---------- 图标按钮基座（src/ui/IconButton.tsx） ----------
+   命中 28×28，紧凑行（标签条、预览头）24，粗指针下主要控件放到 44。
+   图标一律 currentColor，颜色从这一层的 color 来——与文件树图形同一条口径 */
+.icon-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--vela-radius-s);
+  color: var(--vela-fg-dim);
+  cursor: pointer;
+  transition:
+    background var(--vela-fast) var(--vela-ease),
+    color var(--vela-fast) var(--vela-ease);
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--vela-hover);
+  color: var(--vela-fg);
+}
+
+.icon-btn:active:not(:disabled) {
+  background: var(--vela-press);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon-btn-compact {
+  width: 24px;
+  height: 24px;
+}
+
+@media (pointer: coarse) {
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* SVG 不吃按钮的 font-size，尺寸自己带；这里只保证它不被 flex 压扁 */
+.vela-ico {
+  flex: 0 0 auto;
+  display: block;
+}
+
 .app {
   display: grid;
   /* 两列 × 四行（Sublime 排布）。左列是侧边栏，右列是「Markdown 工具栏 / 提示条 /
@@ -394,11 +480,15 @@ body {
      两种排布不需要任何分支，全靠 `auto` 列「没内容就是 0」这一条。
      四行：Markdown 工具栏 / 提示条容器 / 正文区 / 状态栏。提示容器是常驻的（空时高度 0），
      行数必须固定，否则 <Show> 条件渲染出的 1~2 条提示会把 1fr 挤到错误的行上。
-     状态栏在最后，高度由自己定（22px），不参与 1fr 的分配。
+     状态栏在最后，高度由自己定（26px），不参与 1fr 的分配。
      ⚠️ 标签条**不在这里**：M4-R 起它每屏一条，住在 `.editor-host` 里面（见下面那一节）。
      原来它占的第一行因此整个删掉了，而不是留一行空的——留着的失败方式是
      「以后有人往第一行塞东西，却发现侧边栏不跨它」 */
-  grid-template-columns: auto 1fr;
+  /* 右列必须 minmax(0,1fr)：裸 1fr 的下限是 auto，会吃右列内容的 min-content
+     （工具栏按钮 + 模式组约 729px），900px 最小窗 + 220px 侧栏时只剩 680px，
+     列宽被顶到 729 → 整窗横向溢出、预览和状态栏右端被裁。下限归零后由内层
+     各自的 min-width:0 / overflow-x:auto 负责收缩与滚动 */
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto 1fr auto;
   height: 100%;
   /* 透明标题栏后 webview 通顶，顶上 28px 是原生红绿灯的位置。用 padding 把整块 grid
@@ -691,7 +781,7 @@ body {
 }
 
 .settings-nav-item[aria-selected='true'] {
-  background: var(--vela-accent-soft);
+  background: var(--vela-selected);
   /* 选中不靠「字更亮」区分——四条标签本来就同色，加一条左缘的强调线才是稳定的锚点 */
   box-shadow: inset 2px 0 0 var(--vela-accent);
 }
@@ -1249,6 +1339,8 @@ select {
   display: flex;
   align-items: stretch;
   flex: 0 0 auto;
+  /* 与预览头同高 32px（P0 尺度表）：并排时两条头线齐平 */
+  height: 32px;
   background: var(--vela-bg-alt);
   /* 不画 border-bottom：壳色(alt)与正文色(bg)的明度差本身就是分界，
      而激活标签要与正文无缝连成一块——多一条边框就多一条缝。
@@ -1273,7 +1365,7 @@ select {
   gap: 6px;
   flex: 0 0 auto;
   max-width: 200px;
-  padding: 6px 8px 6px 12px;
+  padding: 0 8px 0 12px;
   font-size: 12px;
   /* 非激活标签的文字必须读得清：fg-dim 在暖米/亮色下对壳色只有 ~2:1，标签名几乎隐形。
      把 fg 往 fg-dim 拉一档得到「次要但可读」的 mute（≥4.5:1），激活与否靠底色与顶线区分，
@@ -1298,9 +1390,10 @@ select {
   background: var(--vela-hover);
 }
 
-/* 激活标签 = 正文区同色 + 顶部渐变线，与编辑器无缝连成一块 */
+/* 激活标签 = 正文区同色 + 顶部渐变线 + 600 字重，与编辑器无缝连成一块 */
 .tab.active {
   color: var(--vela-fg);
+  font-weight: 600;
   background: var(--vela-bg);
 }
 
@@ -1457,6 +1550,8 @@ body.tab-dragging {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* grid item 的 min-width 默认 auto＝内容 min-content，会把右列顶宽（见 .app） */
+  min-width: 0;
 }
 
 /* M2-B 新增的一层：大纲 / 正文区 / 预览横向并排（侧边栏不在这儿——它是 `.app` 的左列，
@@ -1473,6 +1568,8 @@ body.tab-dragging {
      不给 `min-height: 0` 它会被内容撑破，把底部面板整个挤出可视区 */
   flex: 1;
   min-height: 0;
+  /* 同 .main：flex 容器的 min-width:auto 会把子栏的 min-content 汇总上来顶破右列 */
+  min-width: 0;
 }
 
 .body {
@@ -1683,6 +1780,18 @@ body.tab-dragging {
    再靠「CM6 的样式表注入在我们前面」赢下打平的那些。 */
 
 /* 选区。未聚焦淡一档、聚焦浓一档：焦点在别处时选区不该和正在编辑的位置抢注意力 */
+/* 空文档占位提示（editor/placeholder.ts）：CM6 的 placeholder 扩展画的是装饰层，
+   不进文档、不进撤销栈。输入法组合期间（.cm-composing 由 compositionstart/end 挂）
+   立即藏掉——候选窗压在提示字上会糊成一团 */
+.cm-editor .cm-placeholder {
+  color: var(--vela-fg-dim);
+  opacity: 0.75;
+}
+
+.cm-editor.cm-composing .cm-placeholder {
+  display: none;
+}
+
 .cm-editor .cm-selectionBackground {
   background: var(--vela-accent-soft);
 }
@@ -1820,8 +1929,9 @@ body.tab-dragging {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -3px;
-  right: -3px;
+  /* 视觉 1px、命中 9px（P0：≥8）——线不许变粗，命中区向两边各借 4px */
+  left: -4px;
+  right: -4px;
 }
 
 /* 悬停时把那条线染成 accent。反馈只有 1px 是弱，但把手加宽就会破坏
@@ -1950,19 +2060,26 @@ body.tab-dragging {
   background: var(--vela-hover);
 }
 
-/* 选中行 = 强调色的淡底 + 左侧色条。inset 阴影不参与布局——换成 border-left
-   会把这一行的内容整体右推 2px，而缩进是靠 padding-left 精确算出来的，推一下就和上下层错位 */
+/* 选中行 = 本主题色相派生的实底（--vela-selected）+ 左侧色条 + 600 字重。
+   inset 阴影不参与布局——换成 border-left 会把这一行的内容整体右推 2px，
+   而缩进是靠 padding-left 精确算出来的，推一下就和上下层错位 */
 .tree-row.selected {
-  background: var(--vela-accent-soft);
+  background: var(--vela-selected);
   box-shadow: inset 2px 0 0 var(--vela-accent);
+  font-weight: 600;
 }
 
 .tree-twisty {
   flex: 0 0 12px;
   width: 12px;
+  display: grid;
+  place-items: center;
   color: var(--vela-fg-dim);
-  font-size: 10px;
-  text-align: center;
+}
+
+/* 收起 = 同一枚 chevron 转向右。转的是图形不是字符，八套主题下形状一致 */
+.tree-twisty .closed {
+  transform: rotate(-90deg);
 }
 
 /* 读失败的那一行只把箭头染红，不染整行：整行红会被读成「这个文件出问题了」，
@@ -2294,11 +2411,12 @@ body.tab-dragging {
 .outline-close {
   margin-left: auto;
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   padding: 0 4px;
   background: none;
   border: none;
   color: var(--vela-fg-dim);
-  font-size: 15px;
   line-height: 1;
 }
 
@@ -2377,10 +2495,15 @@ body.tab-dragging {
 .outline-twisty {
   flex: 0 0 12px;
   width: 12px;
+  display: grid;
+  place-items: center;
   color: var(--vela-fg-dim);
-  font-size: 10px;
   line-height: 1;
-  text-align: center;
+}
+
+/* 与文件树同一条口径：收起 = 同一枚 chevron 转向右 */
+.outline-twisty .closed {
+  transform: rotate(-90deg);
 }
 
 .outline-name {
@@ -2403,12 +2526,12 @@ body.tab-dragging {
   display: flex;
   align-items: center;
   gap: 0;
-  height: 22px;
+  height: 26px;
   padding: 0 8px;
   background: var(--vela-bg-alt);
   border-top: 1px solid var(--vela-guide);
   color: var(--vela-fg-dim);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   /* 单元格合计超宽时不许把状态栏撑高：正文区的高度是靠 1fr 算出来的，
@@ -2428,10 +2551,12 @@ body.tab-dragging {
 }
 
 /* 侧边栏那一格是这一排唯一可点的**按钮**。全局的 button 规则（面板底色 + 边框 + 4px 圆角
-   + 3px 内边距）是给工具栏那种 28px 高的控件写的，塞进 22px 的条里会把整条撑高——
+   + 3px 内边距）是给工具栏那种 28px 高的控件写的，塞进 26px 的条里会把整条撑高——
    与下面 `.status-pick` 同一条理由，所以装饰全抹平，只靠变色说明「这个能点」 */
 .status-side {
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   padding: 0 8px;
   background: none;
   border: none;
@@ -2479,8 +2604,75 @@ body.tab-dragging {
   text-overflow: ellipsis;
 }
 
+/* 窄窗「更多」：按钮沿用 .status-side 的抹平装饰，浮层与 .appearance-pop 同一套
+   表面/边框/阴影令牌——它也是锚定下拉，不是模态，改编码时正文还露着 */
+.status-more {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.status-more-btn {
+  border-right: none;
+}
+
+.status-more-btn:hover {
+  border: none;
+}
+
+.status-more-btn[aria-expanded='true'] {
+  color: var(--vela-accent);
+}
+
+.status-more-pop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 240px;
+  max-width: min(360px, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--vela-bg-panel);
+  border: 1px solid var(--vela-border);
+  border-radius: var(--vela-radius-m);
+  box-shadow: var(--vela-shadow-pop);
+  animation: vela-pop-in var(--vela-fast) var(--vela-ease);
+}
+
+.status-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--vela-fg);
+}
+
+.status-more-label {
+  flex: 0 0 auto;
+  color: var(--vela-fg-dim);
+}
+
+/* 浮层里的两枚下拉不吃 .statusbar select 那套「抹平装饰」：这里没有 26px 的高度约束，
+   给它们正常的可点外观，用户才认得出这是能拨的控件。选择器带上 .statusbar 压过下面那条 */
+.statusbar .status-more-pop select {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--vela-fg);
+  background: var(--vela-bg);
+  border: 1px solid var(--vela-border);
+  border-radius: var(--vela-radius-s);
+}
+
 /* 编码与换行符两格是 <select>。全局的 select 规则（边框 + 底色 + 3px 内边距）是给工具栏
-   那种 28px 高的控件写的，塞进 22px 的条里会把整条撑高——而状态栏一跳高，靠 1fr 算出来的
+   那种 28px 高的控件写的，塞进 26px 的条里会把整条撑高——而状态栏一跳高，靠 1fr 算出来的
    正文区就跟着跳一次布局。所以这里把装饰全抹平，只留文字与浏览器自己的下拉箭头 */
 .status-pick {
   display: flex;
@@ -2489,9 +2681,9 @@ body.tab-dragging {
 }
 
 .statusbar select {
-  height: 20px;
+  height: 22px;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   color: inherit;
   background: transparent;
@@ -2768,11 +2960,12 @@ body.tab-dragging {
 /* 清空与收起是「反向」动作，只做小图标：不给按钮外观，也不给颜色 */
 .find-act {
   flex: 0 0 auto;
+  display: grid;
+  place-items: center;
   padding: 0 4px;
   background: none;
   border: none;
   color: var(--vela-fg-dim);
-  font-size: 14px;
   line-height: 1;
 }
 
@@ -2885,8 +3078,9 @@ body.tab-dragging {
 /* 与 `.tree-row.selected` 同一套：inset 阴影不参与布局，
    换成 border-left 会把这一行的内容整体右推 2px，缩进就和文件行错位了 */
 .find-row.selected {
-  background: var(--vela-accent-soft);
+  background: var(--vela-selected);
   box-shadow: inset 2px 0 0 var(--vela-accent);
+  font-weight: 600;
 }
 
 .find-rel {
@@ -3106,8 +3300,9 @@ body.tab-dragging {
 /* 与 `.find-row.selected` / `.tree-row.selected` 同一套：inset 阴影不参与布局，
    换成 border-left 会把这一行的内容整体右推 2px，缩进就乱了 */
 .palette-row.selected {
-  background: var(--vela-accent-soft);
+  background: var(--vela-selected);
   box-shadow: inset 2px 0 0 var(--vela-accent);
+  font-weight: 600;
 }
 
 /* 多根工作区里，候选前面那一个「它属于哪个根」。单根时这个节点压根不渲染。
@@ -3403,8 +3598,9 @@ body.tab-dragging {
 /* 与 `.palette-row.selected` / `.tree-row.selected` 同一套：inset 阴影不参与布局，
    换成 border-left 会把这一行的文字整体右推 2px，与分类标题对不齐 */
 .toolbox-row.selected {
-  background: var(--vela-accent-soft);
+  background: var(--vela-selected);
   box-shadow: inset 2px 0 0 var(--vela-accent);
+  font-weight: 600;
 }
 
 .toolbox-empty {
@@ -3777,8 +3973,9 @@ body.tab-dragging {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -3px;
-  right: -3px;
+  /* 视觉 1px、命中 9px（P0：≥8） */
+  left: -4px;
+  right: -4px;
 }
 
 /* 悬停 / 键盘聚焦时把那条线染成 accent：1px 的反馈是弱，但把手加宽就会破坏
@@ -3809,17 +4006,17 @@ body.tab-dragging {
   min-width: min(320px, 55%);
 }
 
-/* 头部形状照抄 `.shard-head`：它说的也是「这一栏是什么 + 一句限定」，
-   两处不一致的话用户会以为它们是两种东西 */
+/* 头部与标签条同高 32px（P0 尺度表）：两栏并排时两条头线必须齐平 */
 .md-preview-head {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  height: 32px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--vela-guide);
   font-family: var(--vela-font-ui);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--vela-fg-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -3828,6 +4025,15 @@ body.tab-dragging {
 .md-preview-title {
   flex: 0 0 auto;
   letter-spacing: 0.5px;
+}
+
+/* 「已完成 x / y」：零任务时整块不渲染（MarkdownPreview 的 Show）。
+   成功色 + 600 字重让它在一排灰色说明里先被看到，等宽数字避免计数跳动时抖宽 */
+.md-preview-tasks {
+  flex: 0 0 auto;
+  color: var(--vela-success-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 「文档太大，只预览了前面一部分」「X 还没有预览」这类限定。
@@ -3848,18 +4054,13 @@ body.tab-dragging {
   color: var(--vela-fg-dim);
 }
 
-/* 关闭按钮：`margin-left: auto` 把它推到最右（与 `.notice-close` 一致）。
+/* 关闭按钮（IconButton + IcoX）：`margin-left: auto` 把它推到最右（与 `.notice-close` 一致）。
    ⚠️ 刻意不上底色、不上强调色、不描边——「关掉一个面板」是反向操作，
-   按项目那条口径只给最小视觉重量 */
+   按项目那条口径只给最小视觉重量。32px 的头里放 24px 的命中区 */
 .md-preview-close {
   margin-left: auto;
-  flex: 0 0 auto;
-  padding: 0 4px;
-  background: none;
-  border: none;
-  color: inherit;
-  font-size: 15px;
-  line-height: 1;
+  width: 24px;
+  height: 24px;
 }
 
 .md-preview-scroll {
@@ -3884,7 +4085,11 @@ body.tab-dragging {
    同一张表在左右两栏里会长得不一样。⚠️ 那条归类本身还欠用户一个决定（#26），
    改判的话两处要一起改 */
 .md-preview-body {
-  padding: 12px 18px;
+  /* 左右 24–32（P0 尺度表）；宽屏限约 72ch——一屏 160 字的长行读到行尾
+     就找不到下一行开头了。margin auto 让窄栏时贴满、宽栏时居中 */
+  padding: 24px 28px;
+  max-width: calc(72ch + 56px);
+  margin: 0 auto;
   font-family: var(--vela-font-editor);
   font-size: var(--vela-font-size);
   line-height: var(--vela-line-height);
@@ -3999,14 +4204,24 @@ body.tab-dragging {
 }
 
 .md-preview-body .md-task[data-checked='true'] {
-  background: var(--vela-accent);
-  border-color: var(--vela-accent);
-  /* 底色是强调色，勾就得用底色那一套的反色，用 --vela-fg 会糊在一起 */
-  color: var(--vela-bg);
+  /* 勾选用成功色而不是 accent：「完成」是状态语义，不是「被选中」。
+     on-accent 在七套主题里都是「深底配浅字 / 浅底配深字」的那一半，
+     对 success-text 的明度关系恰好同向（contrast 测试钉住） */
+  background: var(--vela-success-text);
+  border-color: var(--vela-success-text);
+  color: var(--vela-on-accent);
 }
 
 .md-preview-body .md-task[data-checked='true']::after {
   content: '✓';
+}
+
+/* 完成项只弱化**自身**文字：选择器钉在直接子级 .md-task-text 上，
+   嵌套子列表的文字不受牵连——勾掉父任务不等于子任务也做完了 */
+.md-preview-body li.md-task-item[data-checked='true'] > .md-task-text {
+  color: var(--vela-fg-dim);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--vela-fg-dim) 55%, transparent);
 }
 
 .md-preview-body blockquote {
@@ -4101,60 +4316,30 @@ body.tab-dragging {
 /* Markdown 工具栏（M4-F）。幽灵按钮口径：平时透明无边框，悬停才浮起一层淡底，
    组与组之间一条 16px 高的细分隔线——一排 16 个带边框的方块读起来是「表格」，
    不是「工具」 */
+/* 工具行 40px（P0 尺度表）。左侧动作区 + 右侧三态单选组，
+   组与组之间不再画分隔线——收纳进菜单之后只剩五六个按钮，线比按钮还多 */
 .md-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
   background: var(--vela-bg-alt);
   border-bottom: 1px solid var(--vela-guide);
   overflow-x: auto;
   overflow-y: hidden;
 }
 
-.md-toolbar-toggle {
-  flex-shrink: 0;
-}
-
-.md-toolbar-toggle-btn {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  font-size: 13px;
-  line-height: 1;
-  background: transparent;
-  border: none;
-  border-radius: var(--vela-radius-s);
-  color: var(--vela-fg-dim);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.md-toolbar-toggle-btn:hover {
-  border: none;
-  background: var(--vela-hover);
-  color: var(--vela-fg);
-}
-
 .md-toolbar-buttons {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   flex: 1;
-}
-
-/* 组分隔线：比按钮矮一截，颜色退到 guide 层——它是分组线索，不是控件 */
-.md-toolbar-sep {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 16px;
-  margin: 0 5px;
-  background: var(--vela-border);
+  min-width: 0;
 }
 
 .md-toolbar-btn {
+  width: auto;
   min-width: 28px;
   height: 28px;
   padding: 0 6px;
@@ -4174,18 +4359,18 @@ body.tab-dragging {
     color var(--vela-fast) var(--vela-ease);
 }
 
-.md-toolbar-btn:hover {
+.md-toolbar-btn:hover:not(:disabled) {
   border: none;
   background: var(--vela-hover);
   color: var(--vela-fg);
 }
 
-.md-toolbar-btn:active {
+.md-toolbar-btn:active:not(:disabled) {
   transform: translateY(1px);
   background: var(--vela-press);
 }
 
-/* 阅读模式下格式按钮禁用：它们会改一块看不见的 buffer。
+/* 阅读模式下写入动作禁用：它们会改一块看不见的 buffer。
    压暗到 0.35 而不是用 disabled 的默认灰度——这里没有表单语义，
    只想要「看得见但按不动」。hover 规则一并收掉，否则鼠标划过仍像可点 */
 .md-toolbar-btn:disabled {
@@ -4193,74 +4378,96 @@ body.tab-dragging {
   cursor: default;
 }
 
-.md-toolbar-btn:disabled:hover {
-  background: transparent;
-  border-color: transparent;
-  color: var(--vela-fg-dim);
+/* 主操作「任务」：轻底 + 文字。底是 accent-faint（极淡），与选中态的实底
+   （--vela-selected）分得开——它突出的是「这是主操作」，不是「我被选中了」 */
+.md-toolbar-task {
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--vela-accent-faint);
+  color: var(--vela-fg);
 }
 
-/* SVG 图标不吃按钮的 font-size，尺寸自己带（16px）；这里只保证它不被压扁 */
-.md-ico {
-  flex: 0 0 auto;
-  display: block;
+.md-toolbar-task:hover:not(:disabled) {
+  background: var(--vela-accent-soft);
+  color: var(--vela-fg);
 }
 
-/* H1/H2/H3：H是大字、数字是小一号的下标。文字图标与 SVG 图标混排是刻意的——
-   「H1」这两个字符本身就是最准的图形，画成 SVG 反而要多猜一层 */
-.md-ico-h {
-  display: inline-flex;
-  align-items: baseline;
+.md-toolbar-task-label {
   font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.md-ico-hn {
-  font-size: 9px;
-  font-weight: 600;
-  margin-left: 1px;
-}
-
-/* 有序列表与两个代码记号走代码字体：它们说的是 Markdown 源文里长什么样 */
-.md-ico-n {
-  font-family: var(--vela-font-code);
-  font-size: 11px;
   font-weight: 600;
 }
 
-.md-ico-code {
-  font-family: var(--vela-font-code);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
+/* 下拉菜单触发器（标题 / 列表 / 更多里的模式菜单）：文字或图标 + 一枚小箭头 */
+.md-toolbar-menu {
+  gap: 4px;
+  padding: 0 8px;
 }
 
-/* 「预览 / 编辑」开关：胶囊形，与左边那排幽灵方块区分开——它是「换整个视图形态」。
-   文字比图标更说得清，所以固定一个能放下两个汉字 + 一枚图标的宽度 */
-.md-toolbar-mode {
+.md-toolbar-menu-text {
+  font-size: 13px;
+}
+
+.md-toolbar-caret {
+  opacity: 0.7;
+}
+
+/* 三态单选组（编辑 / 并排 / 预览）：分段控件，选中项实心 accent + on-accent 文字，
+   当前在哪一档一眼可见——不再靠一个按钮的文案去猜 */
+.md-toolbar-modes {
   flex: 0 0 auto;
-  min-width: 64px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--vela-bg);
+  border: 1px solid var(--vela-border);
+  border-radius: 8px;
+}
+
+.md-mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   height: 26px;
-  padding: 0 12px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--vela-radius-s);
+  background: transparent;
+  color: var(--vela-fg-dim);
+  font-family: var(--vela-font-ui);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--vela-fast) var(--vela-ease),
+    color var(--vela-fast) var(--vela-ease);
+}
+
+.md-mode-btn:hover:not(:disabled):not([aria-checked='true']) {
+  background: var(--vela-hover);
+  color: var(--vela-fg);
+}
+
+.md-mode-btn[aria-checked='true'] {
+  background: var(--vela-accent);
+  color: var(--vela-on-accent);
+  font-weight: 600;
+}
+
+.md-mode-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* 极窄（<480）时模式收成一个菜单按钮，面上写着**当前值** */
+.md-toolbar-mode-menu {
+  flex: 0 0 auto;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--vela-border);
   border-radius: 999px;
   font-size: 12px;
-  letter-spacing: 0.5px;
-  color: var(--vela-fg-dim);
-}
-
-.md-toolbar-mode:hover {
-  border-color: var(--vela-accent);
-  color: var(--vela-fg);
-  background: var(--vela-accent-faint);
-}
-
-/* 只在「只预览」里点亮：那时按钮上写的是「编辑」，强调色表示
-   「你此刻在预览形态，这里可以回去」 */
-.md-toolbar-mode[aria-pressed='true'] {
-  border-color: var(--vela-accent);
-  background: var(--vela-accent-soft);
-  color: var(--vela-accent);
 }
 
 /* 编辑器区域包含工具栏时的布局 */
@@ -4587,12 +4794,9 @@ body.tab-dragging {
 }
 
 /* 护眼模式下选中行的行号也要用选中色，保持整体一致 */
-:root[data-theme='eye-care'] .cm-activeLineGutter {
-  background: #e6e9ef;
-}
-
+:root[data-theme='eye-care'] .cm-activeLineGutter,
 :root[data-theme='warm-beige'] .cm-activeLineGutter {
-  background: #f1e1ba;
+  background: var(--vela-bg-alt);
 }
 
 /* ──────────── 书签 gutter（PLAN §1.4 的 P1「书签与断点式标记」）────────────

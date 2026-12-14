@@ -35,6 +35,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { symbolTable } from '../goto/syntax'
 import type { DocSymbol } from '../goto/symbols'
+import { IcoChevronDown, IcoX } from '../ui/icons'
 import { visibleWindow } from '../ui/virtual'
 import { flattenOutline, OUTLINE_ROW_HEIGHT, pruneFold, toggleFold, type OutlineRow } from './outline'
 import { createPanelRefresh, type PanelRefreshSource } from './panel'
@@ -177,8 +178,8 @@ export function OutlinePanel(props: OutlinePanelProps) {
       <div class="outline-head">
         <span class="outline-title">大纲</span>
         <Show when={note()}>{(text) => <span class="outline-note">{text()}</span>}</Show>
-        <button class="outline-close" onClick={() => props.onClose()} title="关闭大纲">
-          ×
+        <button class="outline-close" onClick={() => props.onClose()} title="关闭大纲" aria-label="关闭大纲">
+          <IcoX size={12} />
         </button>
       </div>
 
@@ -197,7 +198,7 @@ export function OutlinePanel(props: OutlinePanelProps) {
                       aria-label={`${row.folded ? '展开' : '折叠'}「${row.name}」`}
                       onClick={() => toggle(props.tabId(), row.key)}
                     >
-                      {row.folded ? '▸' : '▾'}
+                      <IcoChevronDown size={10} class={row.folded ? 'closed' : undefined} />
                     </button>
                   </Show>
                   <button class="outline-name" title={row.name} onClick={() => props.onJump(row.pos)}>

@@ -145,6 +145,8 @@ export function CommandPalette(props: CommandPaletteProps) {
             placeholder="按名字、分类或 id 找命令…（↑↓ 选，Enter 执行）"
             aria-label="命令"
             aria-controls="command-palette-list"
+            // 焦点留在输入框（打字不能断），读屏靠这一句知道 ↑↓ 此刻停在哪个候选上
+            aria-activedescendant={palette.rows().length > 0 ? `command-palette-row-${palette.selected()}` : undefined}
             spellcheck={false}
             autocomplete="off"
             autocorrect="off"
@@ -157,6 +159,7 @@ export function CommandPalette(props: CommandPaletteProps) {
               {(row, i) => (
                 <div
                   class="palette-row command"
+                  id={`command-palette-row-${i()}`}
                   classList={{ selected: palette.selected() === i(), disabled: !row.enabled }}
                   role="option"
                   aria-selected={palette.selected() === i()}

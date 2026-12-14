@@ -55,7 +55,12 @@ describe('previewHtml：渲染结果', () => {
   it('空文档回空串，而不是回一句提示', () => {
     // 「空的」这件事由 `html === ''` 表达，文案是**面板**的职责（见 MarkdownPreview.tsx）。
     // 在这一层塞一句「这份文档还是空的」的话，那句话会被当成正文渲染进 innerHTML
-    expect(previewHtml(mdState(''), '/r/a.md')).toEqual({ kind: 'html', html: '', partial: false })
+    expect(previewHtml(mdState(''), '/r/a.md')).toEqual({
+      kind: 'html',
+      html: '',
+      partial: false,
+      tasks: { done: 0, total: 0 },
+    })
   })
 
   it('块级元素带 data-line，而同步滚动只认这个属性', () => {

@@ -463,6 +463,8 @@ class Renderer {
   private readonly slugs = new Map<string, number>()
   /** 脚注状态。嵌套渲染（脚注正文）共用主文档那一份，编号才不会从 1 重来 */
   private readonly notes: FootnoteState
+  /** 任务计数。与脚注同一条理由：嵌套渲染共用主文档那一份，总数才不漏 */
+  private readonly stats: TaskStats
 
   /**
    * `nested` 只在一处为 true：渲染脚注正文。它让嵌套那一层**不**再收集定义、
@@ -473,6 +475,7 @@ class Renderer {
     tree: Tree,
     notes?: FootnoteState,
     private readonly nested = false,
+    stats?: TaskStats,
   ) {
     this.starts = buildLineStarts(source)
     this.notes = notes ?? {
@@ -481,6 +484,7 @@ class Renderer {
       order: [],
       occurrences: new Map(),
     }
+    this.stats = stats ?? { done: 0, total: 0 }
     this.collectRefs(tree)
   }
 
@@ -594,7 +598,7 @@ class Renderer {
   private footnoteBody(body: string): string {
     if (body.trim() === '') return ''
     const tree = markdownLanguage.parser.parse(body)
-    return new Renderer(body, tree, this.notes, true).render(tree)
+    return new Renderer(body, tree, this.notes, true, this.stats).render(tree)
   }
 
   /**
@@ -761,6 +765,7 @@ class Renderer {
 
   private listItem(item: SyntaxNode, tight: boolean): string {
     let body = ''
+    let taskChecked: boolean | null = null
     for (const child of this.children(item)) {
       // 紧列表里的段落走的是 `inline` 而不是 `block`，抑制不能只写在 `block` 里
       if (this.insideFootnoteDef(child.from)) continue
@@ -771,7 +776,9 @@ class Renderer {
           // 🔴 `Task` 覆盖 `[ ] 待办` **整段**，`TaskMarker` 只是它开头那三个字符，
           // 正文「待办」是它俩之间的空隙。所以这里必须**既**渲染勾选框**又**递归进去，
           // 只跳过 `Task` 的话待办事项的文字会整个消失（实测树的形状见 render.test.ts）
-          body += `${this.taskMarker(child)}${this.inline(child)}`
+          // 正文单独包一层 span：完成态只弱化**自身文字**，嵌套子列表不跟着划掉
+          taskChecked = this.taskChecked(child)
+          body += `${this.taskMarker(child)}<span class="md-task-text">${this.inline(child)}</span>`
           break
         case 'Paragraph':
           // 紧列表里列表项的那个段落不包 <p>，直接出行内内容
@@ -781,8 +788,15 @@ class Renderer {
           body += this.block(child)
       }
     }
-    const className = item.getChild('Task') === null ? '' : ' class="md-task-item"'
-    return `<li${lineAttr(this.line(item))}${className}>${body}</li>`
+    const task = item.getChild('Task')
+    const className = task === null ? '' : ' class="md-task-item"'
+    const checkedAttr = taskChecked === null ? '' : ` data-checked="${taskChecked}"`
+    return `<li${lineAttr(this.line(item))}${className}${checkedAttr}>${body}</li>`
+  }
+
+  private taskChecked(task: SyntaxNode): boolean {
+    const marker = task.getChild('TaskMarker')
+    return marker !== null && this.text(marker).toLowerCase().includes('x')
   }
 
   /**
@@ -800,6 +814,10 @@ class Renderer {
     const marker = task.getChild('TaskMarker')
     if (marker === null) return ''
     const checked = this.text(marker).toLowerCase().includes('x')
+    // 计数就在这一次渲染遍历里顺手记：预览头那句「已完成 x / y」与勾选框
+    // 来自同一棵树，⛔ 不另做逐键正则或扫 DOM
+    this.stats.total++
+    if (checked) this.stats.done++
     return (
       `<span class="md-task" role="checkbox" aria-checked="${checked}" tabindex="0"` +
       ` data-pos="${marker.from}" data-checked="${checked}"></span>`
@@ -1160,6 +1178,12 @@ const HEADING_LEVELS: Readonly<Record<string, number>> = {
  * 返回值可以**直接**进 `innerHTML`：所有文本都过了 [`escapeHtml`]，所有目标都过了
  * [`safeUrl`]，输出的标签只可能是 [`ALLOWED_TAGS`] 里那些。
  */
-export function renderMarkdown(tree: Tree, source: string): string {
-  return new Renderer(source, tree).render(tree)
+export function renderMarkdown(tree: Tree, source: string, stats?: TaskStats): string {
+  return new Renderer(source, tree, undefined, false, stats).render(tree)
+}
+
+/** 任务计数：渲染遍历里数真正的 TaskMarker，预览头与勾选框共用同一份结果 */
+export interface TaskStats {
+  done: number
+  total: number
 }

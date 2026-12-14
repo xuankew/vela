@@ -27,7 +27,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { languageFor } from '../editor/language'
-import { renderMarkdown } from './render'
+import { renderMarkdown, type TaskStats } from './render'
 
 /** 同步解析的时间预算（毫秒）。与 `SYMBOL_PARSE_TIMEOUT_MS` 的差别及理由见文件头 */
 export const PREVIEW_PARSE_TIMEOUT_MS = 200
@@ -40,7 +40,13 @@ export const PREVIEW_PARSE_TIMEOUT_MS = 200
  * 与 `src/goto/symbols.ts` 的 `SymbolTable` 是同一条道理、同一种形状。
  */
 export type PreviewResult =
-  | { readonly kind: 'html'; readonly html: string; readonly partial: boolean }
+  | {
+      readonly kind: 'html'
+      readonly html: string
+      readonly partial: boolean
+      /** 真正的 TaskMarker 计数，来自同一次渲染遍历（预览头「已完成 x / y」） */
+      readonly tasks: TaskStats
+    }
   /** `label` 直接取自 `languageFor(path).label`，也就是状态栏上显示的那个语言名 */
   | { readonly kind: 'unsupported'; readonly label: string }
 
@@ -58,5 +64,6 @@ export function previewHtml(state: EditorState, path: string | null): PreviewRes
   const source = state.doc.toString()
   const ensured = ensureSyntaxTree(state, state.doc.length, PREVIEW_PARSE_TIMEOUT_MS)
   const tree = ensured ?? syntaxTree(state)
-  return { kind: 'html', html: renderMarkdown(tree, source), partial: ensured === null }
+  const tasks: TaskStats = { done: 0, total: 0 }
+  return { kind: 'html', html: renderMarkdown(tree, source, tasks), partial: ensured === null, tasks }
 }

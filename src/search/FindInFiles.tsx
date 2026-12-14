@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js'
+import { IcoEraser, IcoX } from '../ui/icons'
 import { isResultKey, oneLine, RESULT_ROW_HEIGHT, resultWindow, segmentsOf } from './rows'
 import type { SearchPanel } from './store'
 
@@ -285,11 +286,21 @@ export function FindInFiles(props: FindInFilesProps) {
             包在 `.find-tail` 里一起推到右边：它们与左边的「搜索/取消」不是一组动作，
             挨在一起会被读成同一排功能 */}
         <span class="find-tail">
-          <button class="find-act" onClick={() => panel.clear()} title="清掉结果，搜索词留着">
-            ⌫
+          <button
+            class="find-act"
+            aria-label="清掉结果，搜索词留着"
+            onClick={() => panel.clear()}
+            title="清掉结果，搜索词留着"
+          >
+            <IcoEraser size={14} />
           </button>
-          <button class="find-act" onClick={() => panel.hide()} title="收起面板（结果留着，Esc 也一样）">
-            ×
+          <button
+            class="find-act"
+            aria-label="收起面板"
+            onClick={() => panel.hide()}
+            title="收起面板（结果留着，Esc 也一样）"
+          >
+            <IcoX size={14} />
           </button>
         </span>
       </div>

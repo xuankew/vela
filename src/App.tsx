@@ -1,4 +1,4 @@
-import { selectAll } from '@codemirror/commands'
+import { selectAll, undo, redo } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
@@ -68,6 +68,7 @@ import {
 import { createProjectTree } from './project/store'
 import { Sidebar, type TreeNotice } from './project/Sidebar'
 import { clampSidebarWidth, SidebarResize } from './project/SidebarResize'
+import { IcoX } from './ui/icons'
 import { TreeMenu, type ContextMenuItem } from './project/TreeMenu'
 import { ReplaceConfirm } from './search/ReplaceConfirm'
 import { revealTarget } from './search/reveal'
@@ -894,6 +895,31 @@ export default function App() {
   }
 
   /**
+   * 菜单「编辑 › 撤销/重做」。原生 `PredefinedMenuItem` 那两条走 WKWebView 自己的文本
+   * 撤销栈，与 CM6 的 history 是两套（粒度也不同），所以菜单改成转发到这里，与 ⌘Z 同源。
+   *
+   * 🔴 焦点在**对话框的普通输入框**上时，撤销的是那个输入框自己的内容（`execCommand`
+   * 触发原生撤销），⛔ 不去动它背后那份文档——否则用户在改名框里点「撤销」会退掉正文。
+   * 编辑区聚焦（或没有别的可编辑控件抢焦点）时才走 CM6 历史。CM6 的 contentDOM 也是
+   * contenteditable，用 `closest('.cm-editor')` 把它与别的可编辑元素区分开
+   */
+  function undoRedo(kind: 'undo' | 'redo') {
+    const active = document.activeElement
+    const inOtherEditable =
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLElement && active.isContentEditable && !active.closest('.cm-editor'))
+    if (inOtherEditable) {
+      document.execCommand(kind)
+      return
+    }
+    const controller = ws.focusedEditor()
+    if (controller === null) return
+    if (kind === 'undo') undo(controller.view)
+    else redo(controller.view)
+  }
+
+  /**
    * 跳到这份文件里那个符号的声明（M5-1，`Mod+Alt+D`）。
    *
    * 🔴 查的是 `symbolTable`，也就是 `Cmd+R` 那份清单**本身**，⛔ 不是另算一遍：
@@ -1644,6 +1670,8 @@ export default function App() {
             minifyJson: (c) => void registry.execute('editor.minifyJson', c),
             alignTable,
             wordCount,
+            undo: () => undoRedo('undo'),
+            redo: () => undoRedo('redo'),
             toggleSidebar: () => setSidebarVisible((v) => !v),
             togglePreview: () => setPreviewMode((m) => nextPreviewMode(m)),
             toggleOutline: () => setOutlineVisible((v) => !v),
@@ -1807,28 +1835,32 @@ export default function App() {
           grid 的行数必须固定，所以**不删这一行**，只是没有 item 落在上面（`auto` 塌成 0）。
           理由见 styles.css 里 `.app` 那条注释 */}
 
-        {/* Markdown 工具栏（M4-F）。可见性是**落盘偏好**（`~/.vela/settings.json` 的
-          `markdownToolbar`）：点 × 或 View › Markdown 工具栏之后重启仍按上次的选择。
+        {/* Markdown 工具栏。可见性 = 落盘偏好（`~/.vela/settings.json` 的 `markdownToolbar`）
+          **且**这份文档真有 Markdown 预览：切到代码或只读分片时整栏让位，不露格式动作，
+          也不改用户开关——切回 Markdown 它自己回来。隐藏入口在「更多」里，
+          原生菜单 View › Markdown 工具栏与快捷键照常恢复。
           与预览面板独立：工具栏答「编辑时有没有快捷按钮」，预览答「渲染出来是什么样」 */}
-        <Show when={settings.mdToolbarVisible()}>
+        <Show when={settings.mdToolbarVisible() && previewAvailable()}>
           <MarkdownToolbar
             editor={() => ws.focusedEditor()}
             onToggle={() => settings.setMdToolbarVisible(false)}
             previewMode={previewMode}
             previewAvailable={previewAvailable}
             onPreviewMode={setPreviewMode}
+            onNotice={(text) => setEditorNotice({ level: 'plain', text })}
           />
         </Show>
 
         {/* 常驻容器：.app 是 grid，行数必须固定。两条提示各自当 grid item 的话，
-          出现 0/1/2 条时 1fr 会落到不同的行上，正文区被挤掉 */}
-        <div class="notices">
+          出现 0/1/2 条时 1fr 会落到不同的行上，正文区被挤掉。
+          role=status：新出现的提示 polite 播报，不打断读屏正在读的内容 */}
+        <div class="notices" role="status">
           <Show when={sessionWarning()}>
             {(text) => (
               <div class="notice warning">
                 <span>{text()}</span>
-                <button class="notice-close" onClick={() => setSessionWarning(null)} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => setSessionWarning(null)} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}
@@ -1837,8 +1869,8 @@ export default function App() {
             {(text) => (
               <div class="notice warning">
                 <span>{text()}</span>
-                <button class="notice-close" onClick={() => setSettingsNotice(null)} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => setSettingsNotice(null)} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}
@@ -1847,8 +1879,8 @@ export default function App() {
             {(n) => (
               <div class={`notice ${n().level}`}>
                 <span>{n().text}</span>
-                <button class="notice-close" onClick={() => setTreeNotice(null)} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => setTreeNotice(null)} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}
@@ -1857,8 +1889,8 @@ export default function App() {
             {(text) => (
               <div class="notice ok">
                 <span>{text()}</span>
-                <button class="notice-close" onClick={() => setReloadedNotice(null)} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => setReloadedNotice(null)} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}
@@ -1871,8 +1903,8 @@ export default function App() {
               // 而 M3-A-5 那条用例钉的正是 `className === 'notice'`
               <div class={n().level === 'plain' ? 'notice' : `notice ${n().level}`}>
                 <span>{n().text}</span>
-                <button class="notice-close" onClick={() => setEditorNotice(null)} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => setEditorNotice(null)} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}
@@ -1887,8 +1919,8 @@ export default function App() {
             {(n) => (
               <div class={`notice ${n().level}`}>
                 <span>{n().text}</span>
-                <button class="notice-close" onClick={() => activeDoc().dismissNotice()} title="关闭">
-                  ×
+                <button class="notice-close" onClick={() => activeDoc().dismissNotice()} title="关闭" aria-label="关闭">
+                  <IcoX size={12} />
                 </button>
               </div>
             )}

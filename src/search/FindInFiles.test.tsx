@@ -237,7 +237,10 @@ function rowTexts(): string[] {
  * （它们继承全局 button 外观），清空与收起是 `.find-act`。
  */
 function headButton(text: string): HTMLButtonElement | undefined {
-  return [...container.querySelectorAll<HTMLButtonElement>('.find-head button')].find((b) => b.textContent === text)
+  // P0 后清空/收起是 SVG 图标：文字按钮按文本认，图标按钮按 title 认
+  return [...container.querySelectorAll<HTMLButtonElement>('.find-head button')].find(
+    (b) => b.textContent === text || b.title === text,
+  )
 }
 
 function mustButton(text: string): HTMLButtonElement {
@@ -400,8 +403,8 @@ describe('面板头部', () => {
     expect(input()).toBeTruthy()
     expect(opts().map((b) => b.textContent)).toEqual(['.*', 'Aa', 'ab'])
     expect(mustButton('搜索')).toBeTruthy()
-    expect(mustButton('⌫')).toBeTruthy()
-    expect(mustButton('×')).toBeTruthy()
+    expect(mustButton('清掉结果，搜索词留着')).toBeTruthy()
+    expect(mustButton('收起面板（结果留着，Esc 也一样）')).toBeTruthy()
     expect(headButton('取消')).toBeUndefined()
     // 一行结果都没有的时候列表也得在：收起面板靠的是 `<Show when={visible()}>`
     // 在 App 那一层，面板自己始终渲染完整的骨架
@@ -489,7 +492,7 @@ describe('面板头部', () => {
     await done()
     expect(rowEls().length).toBeGreaterThan(0)
 
-    mustButton('⌫').click()
+    mustButton('清掉结果，搜索词留着').click()
     await flush()
 
     expect(p.rows()).toEqual([])
@@ -504,7 +507,7 @@ describe('面板头部', () => {
     await searchOnce()
     await deliver()
 
-    mustButton('×').click()
+    mustButton('收起面板（结果留着，Esc 也一样）').click()
     await flush()
 
     expect(p.visible()).toBe(false)

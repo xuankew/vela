@@ -118,6 +118,8 @@
 import { createEffect, createSignal, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { writeClipboard } from '../editor/clipboard'
 import { TreeMenu } from '../project/TreeMenu'
+import { IconButton } from '../ui/IconButton'
+import { IcoX } from '../ui/icons'
 import { createPanelRefresh, type FollowedEditor, type PanelRefreshSource } from './panel'
 import { copyTargetOf, markZoomableImages, zoomOf, type CopyTarget, type ZoomTarget } from './imageActions'
 import { ImageLightbox } from './ImageLightbox'
@@ -125,6 +127,7 @@ import { restorePlaceholder, rewriteLocalImages } from './localImage'
 import { resolveDocLink } from './linkPath'
 import { resignAfterError, rewriteCloudImages } from './ossImage'
 import { previewHtml } from './preview'
+import type { TaskStats } from './render'
 import { atBottom, collectAnchors, fractionalLine, topForLine, type LineAnchor } from './scrollSync'
 
 export interface MarkdownPreviewProps extends PanelRefreshSource {
@@ -170,6 +173,9 @@ function blockKey(node: Node): string {
 export function MarkdownPreview(props: MarkdownPreviewProps) {
   /** 面板顶上那句话。null = 没什么要说的 */
   const [note, setNote] = createSignal<string | null>(null)
+
+  /** 任务计数：与勾选框来自同一次渲染遍历；零任务时预览头不显示这一格 */
+  const [tasks, setTasks] = createSignal<TaskStats>({ done: 0, total: 0 })
 
   /**
    * 云端图片签不出来时的那句话（M7-8）。null = 没什么要说的
@@ -286,13 +292,16 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
       // （只读大文件分片，或者刚分出来还没来得及挂上），而文档是存在的。说「没有文档」
       // 会让用户去看标签条——那儿明明有一个
       text = '这块分屏里没有可预览的正文'
+      setTasks({ done: 0, total: 0 })
     } else if (result.kind === 'unsupported') {
       // 措辞与 `Cmd+R` 那句「X 还没有符号表」同一个模子：都是如实说「这个语言没有」，
       // 而不是让用户去猜按钮是不是坏了
       text = `${result.label} 还没有预览`
+      setTasks({ done: 0, total: 0 })
     } else {
       html = result.html
       text = result.partial ? '文档太大，只预览了前面一部分' : html === '' ? '这份文档还是空的' : null
+      setTasks(result.tasks)
     }
 
     // M7-11：不是同一份文档了就把大图关掉。⚠️ `untrack` 不是防循环，是防「点开大图」
@@ -650,6 +659,12 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
             还在往那块看不见的编辑器上作用。标题是用户唯一能拿到的「我不在编辑态」的信号，
             所以它必须换一个字，而不是只把提示塞进右边那句限定里 */}
         <span class="md-preview-title">{alone() ? '阅读模式' : '预览'}</span>
+        {/* 任务计数：零任务时整格不渲染。勾选/撤销后 render() 立即跑，数字跟着同一帧更新 */}
+        <Show when={tasks().total > 0}>
+          <span class="md-preview-tasks" role="status" aria-live="polite">
+            已完成 {tasks().done} / {tasks().total}
+          </span>
+        </Show>
         {/* ⚠️ `hint` 那一档是「怎么退出阅读模式」那一种**可有可无**的话，浅一号。
             M7-8 那句「云端图片签不出来」不是：它说的是用户正在看的这份文档有点事没成，
             与文档级的那几句同一档——所以判据是「两个真话都没说」，不是「`note` 是空」 */}
@@ -660,9 +675,9 @@ export function MarkdownPreview(props: MarkdownPreviewProps) {
             </span>
           )}
         </Show>
-        <button class="md-preview-close" onClick={() => props.onClose()} title="关闭预览">
-          ×
-        </button>
+        <IconButton class="md-preview-close" label="关闭预览" onClick={() => props.onClose()}>
+          <IcoX />
+        </IconButton>
       </div>
       {/* ⚠️ 这一层刻意**不可聚焦**（没有 tabindex）：点一下预览之后焦点会掉到 body 上，
           接着打字打进了空气里。真做成可聚焦的话就得回答「预览里能按哪些键」，

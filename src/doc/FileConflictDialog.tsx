@@ -1,4 +1,5 @@
-import { onMount, Show } from 'solid-js'
+import { onCleanup, onMount, Show } from 'solid-js'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import type { ConflictChoice, FileConflict } from './fileWatch'
 
 export interface FileConflictDialogProps {
@@ -35,6 +36,8 @@ export interface FileConflictDialogProps {
  */
 export function FileConflictDialog(props: FileConflictDialogProps) {
   let keepButton!: HTMLButtonElement
+  let modalEl: HTMLDivElement | undefined
+  onCleanup(captureFocusOwner())
 
   onMount(() => keepButton.focus())
 
@@ -47,6 +50,7 @@ export function FileConflictDialog(props: FileConflictDialogProps) {
     <div
       class="modal-backdrop"
       onKeyDown={(e) => {
+        trapTab(e, modalEl)
         // 与 DiscardDialog / ReplaceConfirm 同一条规矩：Escape 只在这个对话框自己的
         // 子树里生效，不注册进命令中心（见 commands/builtins.ts 里那条）
         if (e.key === 'Escape') {
@@ -55,7 +59,7 @@ export function FileConflictDialog(props: FileConflictDialogProps) {
         }
       }}
     >
-      <div class="modal" role="alertdialog" aria-modal="true" aria-label={title()}>
+      <div class="modal" ref={modalEl} role="alertdialog" aria-modal="true" aria-label={title()}>
         <p class="modal-title">{title()}</p>
 
         <p class="modal-body">

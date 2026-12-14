@@ -38,6 +38,6 @@ describe('previewHtml：解析超时', () => {
     // 语言判定与解析超时是两件独立的事：`.md` 就是 `.md`，解析没跑完不改变这一点。
     // 混了的话面板会说「Markdown 还没有预览」——一句自相矛盾的话
     const result = previewHtml(mdState(''), '/r/a.md')
-    expect(result).toEqual({ kind: 'html', html: '', partial: true })
+    expect(result).toEqual({ kind: 'html', html: '', partial: true, tasks: { done: 0, total: 0 } })
   })
 })

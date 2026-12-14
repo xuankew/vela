@@ -1,4 +1,6 @@
 import { createEffect, createMemo, For, Show, type JSX } from 'solid-js'
+import { IcoX } from '../ui/icons'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import { lineBoundsAt, type LineBounds, type ToolOption } from './tool'
 import { OUTPUT_PLACEHOLDER, type ToolBox } from './store'
 
@@ -43,6 +45,7 @@ export function ToolBox(props: ToolBoxProps) {
   const box = props.box
 
   let filterEl: HTMLInputElement | undefined
+  let dialogEl: HTMLDivElement | undefined
   let inputEl: HTMLTextAreaElement | undefined
   let listEl: HTMLDivElement | undefined
 
@@ -108,6 +111,21 @@ export function ToolBox(props: ToolBoxProps) {
     // 只有没有输入格的工具才把焦点交给左栏的过滤框
     return wantsInput() ? inputEl : filterEl
   }
+
+  /**
+   * 关掉之后焦点回打开前那一处。组件常驻、显隐由 `<Show>` 切，所以不能挂
+   * onMount/onCleanup——只能在 visible 翻转的两沿记与还。这个 effect 建在
+   * 下面那个 focus effect **之前**：同一批里先记下持有者，再让焦点进浮层。
+   */
+  let restoreOwner: (() => void) | null = null
+  createEffect(() => {
+    if (box.visible()) {
+      restoreOwner = captureFocusOwner()
+    } else if (restoreOwner !== null) {
+      restoreOwner()
+      restoreOwner = null
+    }
+  })
 
   /**
    * 展开一次要 focus，换了一个工具也要 focus。
@@ -227,8 +245,9 @@ export function ToolBox(props: ToolBoxProps) {
     el?.scrollIntoView?.({ block: 'nearest' })
   }
 
-  /** 浮层本体上的按键：只管 `Escape` 与 `Cmd+Enter`，其余的一律放行给格子里的编辑 */
+  /** 浮层本体上的按键：只管 `Tab` 边界、`Escape` 与 `Cmd+Enter`，其余的一律放行给格子里的编辑 */
   function onOverlayKeyDown(e: KeyboardEvent) {
+    trapTab(e, dialogEl)
     if (e.key === 'Escape') {
       e.preventDefault()
       box.hide()
@@ -268,12 +287,12 @@ export function ToolBox(props: ToolBoxProps) {
           if (e.currentTarget === e.target) box.hide()
         }}
       >
-        <div class="toolbox" role="dialog" aria-label="工具箱">
+        <div class="toolbox" ref={dialogEl} role="dialog" aria-modal="true" aria-label="工具箱">
           <div class="toolbox-head">
             <span class="toolbox-title">工具箱</span>
             <Show when={box.tool()}>{(tool) => <span class="toolbox-current">{tool().name}</span>}</Show>
             <button class="toolbox-close" aria-label="关闭工具箱" onClick={() => box.hide()}>
-              ×
+              <IcoX size={14} />
             </button>
           </div>
 

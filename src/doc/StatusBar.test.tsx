@@ -816,3 +816,111 @@ describe('当前分支那一格', () => {
     warn.mockRestore()
   })
 })
+
+/**
+ * 窄窗收纳（P1-3）：低于 640px 把低频格子收进「更多」浮层，编码与换行符在浮层里
+ * **仍是可写的同一份下拉**。量宽度的桩与 MarkdownToolbar.test 同一条做法：
+ * jsdom 的 clientWidth 恒 0，不钉住它这一组全都走「宽窗」分支。
+ */
+describe('窄窗收纳（P1-3）', () => {
+  function stubWidth(px: number): void {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+  }
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth
+  })
+
+  const moreBtn = () => container.querySelector<HTMLButtonElement>('.status-more-btn')
+  const pop = () => container.querySelector<HTMLElement>('.status-more-pop')
+
+  it('窄窗：低频格子收走，侧栏开关/文件名/行列留在条上，「更多」出现', () => {
+    stubWidth(500)
+    mount({ open: () => true, toggle: () => {} })
+    expect(cells()).toEqual(['空文档', '行 1，列 1'])
+    expect(container.querySelector('.status-side')).not.toBeNull()
+    expect(moreBtn()).not.toBeNull()
+    expect(pop()).toBeNull()
+  })
+
+  it('宽窗不渲染「更多」，低频格子照旧在条上', () => {
+    stubWidth(1200)
+    mount()
+    expect(moreBtn()).toBeNull()
+    expect(cell('编码')).toBe('UTF-8')
+    expect(cell('语言')).toBe('Markdown')
+  })
+
+  it('🔴 浮层里的编码/换行符仍可写：拨换行符真的标脏，Esc 关掉并回焦按钮', async () => {
+    stubWidth(500)
+    const ws = mount()
+    await ws.openAt('/x/a.md')
+    moreBtn()!.click()
+    await flush()
+    const panel = pop()!
+    expect(panel.getAttribute('role')).toBe('dialog')
+    const selects = panel.querySelectorAll('select')
+    expect(selects.length).toBe(2)
+    const eol = selects[1]!
+    eol.value = 'crlf'
+    eol.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(ws.activeTab().doc.format().eol).toBe('crlf')
+    expect(ws.activeTab().doc.dirty()).toBe(true)
+
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    panel.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+    expect(pop()).toBeNull()
+    expect(document.activeElement).toBe(moreBtn())
+  })
+
+  it('点浮层外面关掉，不抢焦点', async () => {
+    stubWidth(500)
+    mount()
+    moreBtn()!.click()
+    await flush()
+    expect(pop()).not.toBeNull()
+    // jsdom 不一定有 PointerEvent 构造器；监听只读 target，MouseEvent 就够
+    document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    await flush()
+    expect(pop()).toBeNull()
+  })
+
+  it('分片窄窗：字节数与真实行数留在条上，编码/换行符进浮层且只读', async () => {
+    stubWidth(500)
+    const ws = mount()
+    await makeShardTab(ws)
+    await flush()
+    expect(cells()).toEqual(['huge.log', '只读分片', '1,200,000 行', '100.0 MB'])
+    moreBtn()!.click()
+    await flush()
+    const panel = pop()!
+    // 🔴 分片上这两样永远是文字不是下拉——changeFormat 会标脏，脏的分片关不掉
+    expect(panel.querySelectorAll('select').length).toBe(0)
+    expect(panel.textContent).toContain('GBK BOM')
+    expect(panel.textContent).toContain('CRLF')
+    expect(ws.activeTab().doc.dirty()).toBe(false)
+  })
+
+  it('拉宽窗口时浮层跟着收掉，不悬空', async () => {
+    stubWidth(500)
+    mount()
+    moreBtn()!.click()
+    await flush()
+    expect(pop()).not.toBeNull()
+    stubWidth(1200)
+    window.dispatchEvent(new Event('resize'))
+    await flush()
+    expect(pop()).toBeNull()
+    expect(moreBtn()).toBeNull()
+  })
+
+  it('长文件名中间省略，title 保留完整路径', async () => {
+    const ws = mount()
+    const long = `${'很长的目录'.repeat(8)}-会议纪要-2026-12-13-最终版.md`
+    await ws.openAt(`/repo/${long}`)
+    const path = container.querySelector<HTMLElement>('.status-path')!
+    expect(path.textContent).toContain('…')
+    expect(path.textContent?.length).toBeLessThan(long.length)
+    expect(path.title).toBe(`/repo/${long}`)
+  })
+})

@@ -1,4 +1,6 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { IcoX } from '../ui/icons'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import { formatKeybinding, keyFromEvent, type Modifier, type Platform } from '../commands/keybinding'
 import type { CommandInfo } from '../commands/registry'
 
@@ -26,6 +28,8 @@ const MOD_TOKENS: Record<Modifier, string> = { ctrl: 'Ctrl', alt: 'Alt', shift: 
  */
 export function KeybindingsDialog(props: KeybindingsDialogProps) {
   let dialogEl: HTMLDivElement | undefined
+  const restoreFocus = captureFocusOwner()
+  onCleanup(restoreFocus)
   const [editingId, setEditingId] = createSignal<string | null>(null)
   const [tempKey, setTempKey] = createSignal('')
 
@@ -47,6 +51,8 @@ export function KeybindingsDialog(props: KeybindingsDialogProps) {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
+    // 正在录快捷键时不拦 Tab：Tab 本身可以被录成绑定，陷阱只在非录制态生效
+    if (editingId() === null) trapTab(e, dialogEl)
     if (e.key === 'Escape') {
       if (editingId()) {
         setEditingId(null)
@@ -107,15 +113,26 @@ export function KeybindingsDialog(props: KeybindingsDialogProps) {
   }
 
   // 显隐由调用方的 `<Show>` 决定：组件存在就是可见
-  onMount(setupOutsideClick)
+  onMount(() => {
+    setupOutsideClick()
+    dialogEl?.focus()
+  })
 
   return (
     <div class="modal-backdrop" role="presentation">
-      <div class="keybindings-dialog" ref={dialogEl} role="dialog" aria-label="快捷键配置" onKeyDown={onKeyDown}>
+      <div
+        class="keybindings-dialog"
+        ref={dialogEl}
+        role="dialog"
+        aria-modal="true"
+        aria-label="快捷键配置"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
         <div class="keybindings-header">
           <h2>快捷键配置</h2>
           <button class="keybindings-close" onClick={close} title="关闭" aria-label="关闭">
-            ×
+            <IcoX size={14} />
           </button>
         </div>
 

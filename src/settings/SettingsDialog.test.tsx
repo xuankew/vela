@@ -47,6 +47,7 @@ import type { SecretError } from '../ipc/secrets'
 import { bytesToBase64 } from '../util/base64'
 import { createSettingsStore, type SettingsStore } from './store'
 import { SettingsDialog } from './SettingsDialog'
+import { focusablesIn } from '../ui/focusTrap'
 
 /** 写队列与 `onMount` 里那两个异步查询都要靠它落地 */
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
@@ -633,5 +634,48 @@ describe('关闭', () => {
     const e = press(dialog(), 'Escape')
     expect(e.defaultPrevented).toBe(true)
     expect(closeCalls).toEqual([1])
+  })
+})
+
+describe('焦点陷阱与关闭回焦（P1-5）', () => {
+  it('aria-modal，打开后焦点在对话框里', () => {
+    expect(dialog().getAttribute('aria-modal')).toBe('true')
+    expect(dialog().contains(document.activeElement)).toBe(true)
+  })
+
+  it('首尾循环：最后一个 Tab 回第一个、第一个 Shift+Tab 回最后一个，且首尾不在 hidden 页里', () => {
+    const list = focusablesIn(dialog())
+    expect(list.length).toBeGreaterThan(1)
+    // 没选中的页挂在 DOM 里但 hidden：首尾若落在那里面，真机上焦点进不去、Tab 就漏了
+    expect(list.every((el) => el.closest('[hidden]') === null)).toBe(true)
+    const first = list[0]!
+    const last = list[list.length - 1]!
+    last.focus()
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    last.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(first)
+    const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true })
+    first.dispatchEvent(back)
+    expect(back.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(last)
+  })
+
+  it('关掉之后焦点回打开前那一处；触发处已被换掉就什么都不做', () => {
+    dispose()
+    const trigger = document.createElement('button')
+    document.body.appendChild(trigger)
+    trigger.focus()
+    mount()
+    expect(dialog().contains(document.activeElement)).toBe(true)
+    dispose()
+    expect(document.activeElement).toBe(trigger)
+    // 再开一次，这回触发处在对话框开着时被重画换掉：不许把焦点掉到 body
+    mount()
+    trigger.remove()
+    dispose()
+    expect(document.activeElement).not.toBe(trigger)
+    // afterEach 会再 dispose 一次——Solid 的 dispose 幂等，这里补挂容器让清理不炸
+    mount()
   })
 })

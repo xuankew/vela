@@ -67,7 +67,9 @@ describe('ImageLightbox：那张遮罩', () => {
     expect(l.img().alt).toBe('assets/b.png')
     expect(l.path().textContent).toBe('assets/b.png')
     expect(l.dialog().getAttribute('role')).toBe('dialog')
-    expect(l.close().textContent).toBe('×')
+    // P0：× 字符换成统一 SVG，可访问名称仍在按钮上
+    expect(l.close().querySelector('svg')).not.toBeNull()
+    expect(l.close().getAttribute('aria-label')).toBe('关闭大图')
   })
 
   it('⚠️ 本地图把正文那串引用挂在自己的 `data-path` 上——右键大图才认得它是哪张图', () => {

@@ -386,8 +386,27 @@ describe('任务列表', () => {
   it('未勾选与已勾选各自如实', () => {
     const output = html('- [ ] 甲\n- [x] 乙\n- [X] 丙')
     expect(output).toContain('data-checked="false"')
-    expect(output.match(/data-checked="true"/g)?.length).toBe(2)
+    // 勾选框与它所在的 li 各带一份 data-checked：li 那份是完成态弱化自身文字的选择器锚
+    expect(output.match(/class="md-task" role="checkbox" aria-checked="true"/g)?.length).toBe(2)
+    expect(output.match(/<li[^>]*class="md-task-item"[^>]*data-checked="true"/g)?.length).toBe(2)
     expect(output).toContain('aria-checked="false"')
+  })
+
+  it('完成态只弱化自身文字：正文包在 md-task-text 里，嵌套子列表不受牵连', () => {
+    const output = html('- [x] 父\n  - [ ] 子')
+    // Task 节点含标记后的那格空格，正文 span 里带着它——断言允许前导空白
+    expect(output).toMatch(/<span class="md-task-text">\s*父<\/span>/)
+    expect(output).toMatch(/<span class="md-task-text">\s*子<\/span>/)
+    // 父 li 标完成、子 li 标未完成——CSS 的 `>` 选择器据此只划掉父自己的文字
+    expect(output).toMatch(/<li[^>]*md-task-item[^>]*data-checked="true"[^>]*>.*?<li[^>]*data-checked="false"/s)
+  })
+
+  it('TaskMarker 计数在同一次渲染遍历里记进 stats：预览头那句「已完成 x / y」的来源', () => {
+    const source = '- [ ] 甲\n- [x] 乙\n- [X] 丙\n\n```\n- [x] 围栏里的伪任务\n```\n- [ ] 丁'
+    const stats = { done: 0, total: 0 }
+    renderMarkdown(markdownLanguage.parser.parse(source), source, stats)
+    // 围栏里那行不是 TaskMarker，一个都不许计进去
+    expect(stats).toEqual({ done: 2, total: 4 })
   })
 
   it('🔴 data-pos 就是 `[ ]` 在源文本里的偏移，回写靠它', () => {

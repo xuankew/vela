@@ -1,4 +1,6 @@
 import { For, Show, onCleanup, onMount, createSignal } from 'solid-js'
+import { IcoX } from '../ui/icons'
+import { captureFocusOwner, trapTab } from '../ui/focusTrap'
 import { open as pickDirectory } from '@tauri-apps/plugin-dialog'
 import {
   CODE_FONTS,
@@ -192,6 +194,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
   // eslint-disable-next-line solid/reactivity
   const settings = props.settings
   let dialogEl: HTMLDivElement | undefined
+  const restoreFocus = captureFocusOwner()
+  onCleanup(restoreFocus)
 
   /**
    * 那四格的**草稿**。初值取盘上的值，且只在本组件挂载时取一次
@@ -252,6 +256,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
   }
 
   function onKeyDown(e: KeyboardEvent): void {
+    trapTab(e, dialogEl)
     if (e.key === 'Escape') {
       e.preventDefault()
       close()
@@ -498,6 +503,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
   // 显隐由调用方的 `<Show>` 决定：组件存在就是可见，所以挂载时无条件挂上外部点击监听
   onMount(() => {
     setupOutsideClick()
+    dialogEl?.focus()
     void refreshSecret()
     void refreshWereadKey()
     void refreshGithubToken()
@@ -505,11 +511,19 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   return (
     <div class="modal-backdrop" role="presentation">
-      <div class="settings-dialog" ref={dialogEl} role="dialog" aria-label="设置" onKeyDown={onKeyDown}>
+      <div
+        class="settings-dialog"
+        ref={dialogEl}
+        role="dialog"
+        aria-modal="true"
+        aria-label="设置"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+      >
         <div class="settings-header">
           <h2>设置</h2>
           <button class="settings-close" onClick={close} title="关闭" aria-label="关闭">
-            ×
+            <IcoX size={14} />
           </button>
         </div>
 

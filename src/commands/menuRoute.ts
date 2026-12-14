@@ -19,6 +19,9 @@ export interface MenuActions {
   findInEditor: (ctx: AppContext) => void
   findInFiles: () => void
   replaceInFiles: () => void
+  /** 菜单「编辑 › 撤销/重做」。与 ⌘Z 同源走 CM6 历史；对话框输入框聚焦时退回原生撤销 */
+  undo: () => void
+  redo: () => void
   formatJson: (ctx: AppContext) => void
   minifyJson: (ctx: AppContext) => void
   alignTable: () => void
@@ -58,6 +61,8 @@ const MENU_ROUTES: Readonly<Record<string, MenuRoute>> = {
   'edit.find': (a, ctx) => a.findInEditor(ctx),
   'edit.find_in_files': (a) => a.findInFiles(),
   'edit.replace_in_files': (a) => a.replaceInFiles(),
+  'edit.undo': (a) => a.undo(),
+  'edit.redo': (a) => a.redo(),
   'edit.format_json': (a, ctx) => a.formatJson(ctx),
   'edit.minify_json': (a, ctx) => a.minifyJson(ctx),
   'edit.align_table': (a) => a.alignTable(),
