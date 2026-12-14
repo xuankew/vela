@@ -48,7 +48,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use super::encoding::{decode, decode_as, Decoded, Encoding};
+use super::encoding::{decode, decode_as, decode_partial, Decoded, Encoding};
 use super::eol::{detect_eol, LineEnding};
 use super::read::ReadError;
 
@@ -414,10 +414,12 @@ impl LineIndex {
         let mut raw: Vec<u8> = Vec::new();
         let mut buf = [0u8; PAGE_CHUNK];
         let mut seen = 0usize;
+        let mut eof = false;
         while seen < want && raw.len() < cap {
             let room = (cap - raw.len()).min(PAGE_CHUNK);
             let n = read_up_to(&mut reader, &mut buf[..room])?;
             if n == 0 {
+                eof = true;
                 break;
             }
             seen += memchr::memchr_iter(b'\n', &buf[..n]).count();
@@ -428,10 +430,12 @@ impl LineIndex {
         // 最后一页都说一句「这一行太长」
         let truncated = seen < want && raw.len() >= cap;
 
-        // `decode_as` 会试图剥 BOM，而 `raw` 里不可能有（`anchors[0]` 就在 BOM 之后），
-        // 剥不掉时它原样解码——正好是要的行为。只取 `text` 与 `lossy`，
-        // 它报的 `bom` 一律是 false，所以 ⛔ 不能拿它当「这个文件有没有 BOM」用
-        let decoded = decode_as(&raw, self.encoding);
+        // 🔴 没读到 EOF 时，raw 的尾巴是**我们自己的切点**（读块边界或页字节上限），
+        // 大概率切在多字节字符中间。用 last=false 流式解码把那半个字符扣住，
+        // lossy 就只反映真坏字节——否则一份纯 UTF-8 的中文文件每一页都假挂 ⚠。
+        // ⛔ 读到 EOF 时走 decode_as（last=true）：那时的残缺尾巴是文件真坏了，
+        // lossy 必须如实报，不能扣
+        let decoded = if eof { decode_as(&raw, self.encoding) } else { decode_partial(&mut raw, self.encoding) };
         let all: Vec<&str> = decoded.text.split('\n').collect();
 
         let from = skip.min(all.len());
@@ -709,6 +713,99 @@ mod tests {
         // 按字节切一个 `&str` 会当场 panic，于是「断言失败」变成「测试进程崩了」
         assert!(!page.lossy, "多字节字符被切断了：{}", page.lines[0].chars().take(10).collect::<String>());
         assert_eq!(page.lines, vec![line, "第二行".to_owned()]);
+    }
+
+    /// 🔴 上一条钉的是切点在 raw **中间**（无害）；这一条钉的是切点在 raw **尾巴**：
+    /// `seen >= want` 后整块收手，块尾超出请求行范围的那几个字节切在汉字中间。
+    /// 不回退尾巴的话，请求的行明明完整，`lossy` 却为 true——中文大文件逐页假 ⚠ 的主因。
+    #[test]
+    fn utf8_读块尾巴切断汉字时不误报_lossy() {
+        // "a\n" 2 字节，65536 - 2 = 65534 = 3×21844 + 2 → 第一个读块正好切在汉字中间
+        let text = format!("a\n{}\n尾\n", "汉".repeat(30_000));
+        let bytes = text.as_bytes();
+        assert!(std::str::from_utf8(&bytes[..PAGE_CHUNK]).is_err(), "这条用例的前提没了：块尾压根没被切断");
+
+        let page = page_of(bytes, 0, 1);
+        assert_eq!(page.lines, vec!["a".to_owned()]);
+        assert!(!page.lossy, "请求的行完整无缺，lossy 是切点造成的假报");
+        assert!(!page.truncated);
+    }
+
+    /// 字节上限（1 MiB）切断巨型中文行：截断要如实报，但 lossy 不该跟着谎报。
+    /// 1048576 = 3×349525 + 1 → 回退 1 字节，行尾落在字符边界上而不是 U+FFFD。
+    #[test]
+    fn utf8_字节上限切断汉字时截断但不_lossy() {
+        let text = format!("{}\n尾\n", "汉".repeat(MAX_PAGE_BYTES as usize / 3 + 100));
+        let bytes = text.as_bytes();
+        let page = page_of(bytes, 0, 1);
+
+        assert!(page.truncated);
+        assert!(!page.lossy, "截断是我们自己的切点，不是文件坏了");
+        assert_eq!(page.lines.len(), 1);
+        assert_eq!(page.lines[0].chars().count(), MAX_PAGE_BYTES as usize / 3);
+        assert!(!page.lines[0].contains('\u{FFFD}'));
+    }
+
+    /// GBK 的同一条：块尾悬着一个首字节（C4），`last=true` 解码会把它变成 U+FFFD。
+    /// "ab\n" 3 字节，65536 - 3 = 65533 = 2×32766 + 1 → 正好悬一个首字节。
+    #[test]
+    fn gbk_读块尾巴切断双字节时不误报_lossy() {
+        let mut bytes: Vec<u8> = b"ab\n".to_vec();
+        for _ in 0..40_000 {
+            bytes.extend_from_slice(&[0xC4u8, 0xA3]); // 模
+        }
+        bytes.push(b'\n');
+        assert_eq!(bytes[PAGE_CHUNK - 1], 0xC4, "这条用例的前提没了：块尾不是悬空首字节");
+
+        let index = LineIndex::build(Cursor::new(&bytes), Encoding::Gbk, 0).unwrap();
+        let page = index.read_page(Cursor::new(&bytes), 0, 1).unwrap();
+        assert_eq!(page.lines, vec!["ab".to_owned()]);
+        assert!(!page.lossy);
+        assert!(!page.truncated);
+    }
+
+    /// GBK 撞字节上限：从奇数偏移（"ab\n" 之后）起读 1 MiB，尾部悬一个首字节。
+    #[test]
+    fn gbk_字节上限切断双字节时截断但不_lossy() {
+        let mut bytes: Vec<u8> = b"ab\n".to_vec();
+        for _ in 0..(MAX_PAGE_BYTES as usize / 2 + 10) {
+            bytes.extend_from_slice(&[0xC4u8, 0xA3]);
+        }
+        bytes.extend_from_slice("\n尾\n".as_bytes());
+
+        let index = LineIndex::build(Cursor::new(&bytes), Encoding::Gbk, 0).unwrap();
+        let page = index.read_page(Cursor::new(&bytes), 1, 1).unwrap();
+        assert!(page.truncated);
+        assert!(!page.lossy);
+        assert_eq!(page.lines.len(), 1);
+        assert_eq!(page.lines[0].chars().count(), (MAX_PAGE_BYTES as usize - 3 - 1) / 2);
+        assert!(!page.lines[0].contains('\u{FFFD}'));
+    }
+
+    /// ⛔ 对照组：回退尾巴不能把**真**坏字节也吞掉。中间一个 0xFF 必须照报 lossy。
+    #[test]
+    fn 真坏字节仍然报_lossy() {
+        let page = page_of(b"a\nb\xFFc\n", 0, 2);
+        assert!(page.lossy, "回退尾巴把真损坏也吞了");
+        assert!(page.lines[1].contains('\u{FFFD}'));
+    }
+
+    /// ⛔ 对照组：读到 EOF 的残缺尾巴是文件真坏了（下载截断这类），
+    /// 不是我们的切点——那条「回退」必须让位，lossy 照报。
+    #[test]
+    fn 文件末尾真的残缺时仍然报_lossy() {
+        // "a\n汉" 砍掉最后一个字节 → E6 B1 悬在 EOF
+        let full = "a\n汉".as_bytes();
+        let page = page_of(&full[..full.len() - 1], 0, 2);
+        assert!(!page.truncated, "读到 EOF 不算截断");
+        assert!(page.lossy, "EOF 处的真残缺被当成切点回退掉了");
+        assert!(page.lines[1].contains('\u{FFFD}'));
+
+        // GBK 同理：悬空首字节 C4 落在 EOF
+        let gbk = b"ab\n\xC4";
+        let index = LineIndex::build(Cursor::new(gbk), Encoding::Gbk, 0).unwrap();
+        let page = index.read_page(Cursor::new(gbk), 0, 2).unwrap();
+        assert!(page.lossy);
     }
 
     #[test]

@@ -126,6 +126,28 @@ pub fn decode_as(bytes: &[u8], encoding: Encoding) -> Decoded {
     }
 }
 
+/// 分片 `read_page` 在**没读到 EOF** 时用的解码：raw 的尾巴是我们自己的切点
+/// （64 KiB 读块 / 1 MiB 页上限），大概率切在多字节字符中间。用流式解码器
+/// `last=false` 走一遍——它把不完整的尾巴扣在内部状态里、不产出 U+FFFD，
+/// 于是 `text` 恰好是落在字符边界上的完整前缀，`had_errors` 只反映**真**坏字节。
+/// 整段 `decode_as`（`last=true`）会把那半个字符解成 U+FFFD 并谎报 `lossy`，
+/// 一份纯 UTF-8 的中文文件每一页都挂 ⚠ 就是这么来的。
+///
+/// ⚠️ 读到 EOF 时**不能用这个**：那时的残缺尾巴是文件真坏了（下载截断这类），
+/// 必须走 `decode_as` 让 `lossy` 如实报出来。那条判断在 `shard::read_page` 里。
+///
+/// `bytes` 取 `&mut` 是 `decode_to_utf16` 的签名要求，内容只读不改。
+pub(super) fn decode_partial(bytes: &mut [u8], encoding: Encoding) -> Decoded {
+    let mut decoder = encoding.codec().new_decoder_without_bom_handling();
+    // 输出至多 1 个 UTF-16 单元 / 输入字节（GBK 全是 BMP，UTF-8 坏字节换一个
+    // U+FFFD 也是 1 单元），按字节数预留就够一次写完，不会 OutputFull
+    let mut dst = vec![0u16; bytes.len().max(1)];
+    let (_, _, written, had_errors) = decoder.decode_to_utf16(bytes, &mut dst, false);
+    // encoding_rs 保证产出的 UTF-16 合法（代理项成对），这里不会 Err
+    let text = String::from_utf16(&dst[..written]).expect("解码器产出的 UTF-16 必合法");
+    Decoded { text, encoding, bom: false, lossy: had_errors }
+}
+
 /// ⚠️ 必须用 `decode_without_bom_handling` 而不是 `decode`。
 ///
 /// encoding_rs 的 `decode` **会先做 BOM sniffing**：`GBK.decode()` 遇到开头的
